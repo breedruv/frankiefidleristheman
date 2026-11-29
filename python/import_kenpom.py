@@ -1,9 +1,9 @@
 """Import KenPom team ratings from a saved kenpom.com ratings page.
 
-kenpom.com blocks automated requests, so Andrew or Sam saves the ratings page from a signed-in browser
-(Ctrl+S, "Webpage, HTML only" is enough) and this script reads the file. Each team is matched to an ESPN team id
+kenpom.com blocks automated requests, so the page is saved by hand: python/kenpom_save.py opens it in Helium,
+saves it to data/kenpom/, and runs this script; a browser Ctrl+S save ("Webpage, HTML only") works too. Each team is matched to an ESPN team id
 (location, display name, or KENPOM_ALIASES) and stored in team_ratings (source 'kenpom') under the page's
-"Data includes ... games played on <date>" date (its fanmatch link), so each import keeps a dated snapshot.
+data date (the fanmatch link in its "Data includes ... games played on" or "Data through games of" line), so each import keeps a dated snapshot.
 
 Dry run by default; --apply writes. Run db/team-ratings.sql first.
   python python/import_kenpom.py "C:/Users/.../Downloads/2027 Pomeroy College Basketball Ratings.html"
@@ -48,9 +48,9 @@ def number(text):
 
 
 def parse(page, season):
-    found = re.search(r"games played on\s*<a[^>]*fanmatch\.php\?d=(\d{4}-\d{2}-\d{2})", page)
+    found = re.search(r"(?:games played on|Data through games of)\s*<a[^>]*fanmatch\.php\?d=(\d{4}-\d{2}-\d{2})", page)
     if not found:
-        sys.exit("No 'Data includes ... games played on <date>' line found; is this the KenPom ratings page?")
+        sys.exit("No 'Data through games of <date>' or 'games played on <date>' line found; is this the KenPom ratings page?")
     rating_date = date.fromisoformat(found.group(1))
     rows = []
     for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S):

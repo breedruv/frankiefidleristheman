@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse } from 'next/server';
-import { memberName, requiresMember, shouldVerifyUserInProxy } from './lib/access.mjs';
+import { localMemberBypass, memberName, requiresMember, shouldVerifyUserInProxy } from './lib/access.mjs';
 
 export async function proxy(request) {
   const path = request.nextUrl.pathname;
@@ -9,8 +9,8 @@ export async function proxy(request) {
   let response = NextResponse.next({ request });
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY;
-  let member = null;
-  if (shouldVerifyUserInProxy(path, request.method, memberRequired) && url && key && request.cookies.getAll().some((c) => c.name.startsWith('sb-'))) {
+  let member = localMemberBypass(process.env.NODE_ENV, request.nextUrl.hostname, process.env.LOCAL_MEMBER_BYPASS);
+  if (!member && shouldVerifyUserInProxy(path, request.method, memberRequired) && url && key && request.cookies.getAll().some((c) => c.name.startsWith('sb-'))) {
     const client = createServerClient(url, key, {
       cookieOptions: { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' },
       cookies: {

@@ -813,36 +813,113 @@ main {
 .lineup-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.6rem;
+  gap: 0.35rem;
 }
 
+.lineup-quick-add {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.4rem 0.65rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+}
+
+.lineup-quick-add > div { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.lineup-quick-add select { flex: 1 1 15rem; min-width: 0; }
+.lineup-quick-add label, .lineup-quick-add small { color: var(--muted); font-size: 0.78rem; }
+.lineup-quick-add small { grid-column: 1 / -1; }
+
+.roster-game-history { display: grid; gap: 0.6rem; }
+.roster-game-history-content { padding: 0.6rem 0; }
+.roster-game-history-table-wrap { max-width: 100%; overflow-x: auto; }
+.roster-game-history-table { min-width: 36rem; font-size: 0.78rem; }
+.roster-game-history-table th, .roster-game-history-table td { padding: 0.4rem 0.55rem; white-space: nowrap; }
+.roster-game-history-controls { display: flex; gap: 0.4rem; margin: 0.45rem 0; }
+.roster-game-history-controls .ghost-pill, .roster-game-history-controls .solid-pill { padding: 0.3rem 0.6rem; font-size: 0.72rem; }
+.matchup-roster-card { min-width: 0; }
+.roster-group-table-wrap { max-width: 100%; overflow-x: auto; }
+.matchup-roster-table { min-width: 980px; }
+.matchup-roster-table th, .matchup-roster-table td { vertical-align: middle; }
+.matchup-roster-table th:first-child { min-width: 13rem; }
+.matchup-roster-player { display: flex; align-items: center; gap: 0.55rem; min-width: 12rem; }
+.matchup-roster-team { display: grid; gap: 0.12rem; }
+.matchup-roster-team small { color: var(--muted); font-size: 0.65rem; white-space: nowrap; }
+.matchup-roster-player img, .matchup-roster-avatar { width: 2.2rem; height: 2.2rem; flex: 0 0 2.2rem; border-radius: 50%; object-fit: cover; background: #243b48; }
+.matchup-roster-avatar { display: grid; place-items: center; color: var(--accent-2); font-size: 0.7rem; font-weight: 800; }
+.roster-games-separator { width: 1.2rem; min-width: 1.2rem; padding: 0 !important; border-right: 2px solid rgba(102, 166, 179, 0.42) !important; }
+.matchup-window-game-cell { min-width: 9rem; }
+.matchup-window-game-content { display: grid; gap: 0.25rem; }
+.matchup-window-game { display: grid; gap: 0.15rem; color: var(--ink); text-decoration: none; line-height: 1.2; }
+.matchup-window-game strong { color: var(--accent-2); font-size: 0.78rem; }
+.matchup-window-game span { font-size: 0.78rem; }
+.matchup-window-game small { color: var(--muted); font-size: 0.65rem; }
+.matchup-window-game:hover strong { text-decoration: underline; }
+.matchup-select-game { justify-self: start; padding: 0.18rem 0.45rem; border: 1px solid var(--border); border-radius: 5px; color: var(--accent-2); background: #10222f; font-size: 0.65rem; font-weight: 800; cursor: pointer; }
+.matchup-select-game:hover { border-color: var(--accent-2); }
+.empty-window-game { color: var(--muted); }
+.roster-last-meeting { display: flex; align-items: end; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+.roster-last-meeting label { display: grid; gap: 0.25rem; color: var(--muted); font-size: 0.78rem; }
+.roster-last-meeting select { min-width: 12rem; }
+.roster-last-meeting p, .roster-last-meeting small { flex-basis: 100%; margin: 0.25rem 0; }
+
 .lineup-form {
-  gap: 0.9rem;
+  gap: 0.55rem;
+}
+
+.lineup-view-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.75rem 0 1rem;
+}
+
+.lineup-reference {
+  display: inline;
+  margin-left: 0.25rem;
+  color: var(--accent-2);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .lineup-field {
   display: grid;
-  gap: 0.25rem;
+  grid-template-columns: 5rem minmax(0, 1.5fr) minmax(9rem, 1fr);
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.25rem 0;
   font-weight: 600;
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: 0.76rem;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
 }
 
 .lineup-field select {
-  border-radius: 12px;
+  min-width: 0;
+  height: 2.25rem;
+  border-radius: 7px;
   border: 1px solid var(--border);
   background: #fff;
-  padding: 0.45rem 0.65rem;
+  padding: 0.3rem 0.5rem;
   font-weight: 600;
   cursor: pointer;
 }
 
 .lineup-game-select {
   margin-top: 0;
-  font-size: 0.78rem;
-  padding: 0.35rem 0.55rem;
+  font-size: 0.72rem;
+}
+
+@media (max-width: 640px) {
+  .lineup-quick-add { grid-template-columns: 1fr; }
+  .lineup-field { grid-template-columns: 2.7rem minmax(0, 1fr); gap: 0.3rem; }
+  .lineup-field > span { grid-row: span 2; }
+  .lineup-field select { height: 2.1rem; }
 }
 
 .lineup-field select:disabled {

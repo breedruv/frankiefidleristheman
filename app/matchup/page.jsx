@@ -4,8 +4,10 @@ import {
   getNcaaTeams,
   getFantasyTeams,
   getFantasyWeekOptions,
-  getFantasyWeekPlayerSchedule,
-  getFantasyLineup
+  getFantasyLineup,
+  getPlayerSummaries,
+  getPlayerStatAverages,
+  getLatestTeamRatings
 } from "../../lib/queries";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -13,17 +15,23 @@ import { supabase, hasSupabase } from "../../lib/supabase";
 import { normalizeTeam } from "../../lib/draftRules.mjs";
 import RosterGroup from "../components/RosterGroup";
 import LineupSelector from "../components/LineupSelector";
+import { currentMember } from "../../lib/auth";
+import { chooseCurrentMatchup } from "../../lib/currentMatchup.mjs";
+import { getDraftState } from "../../lib/draftState";
 
 async function saveLineup(formData) {
   "use server";
   if (!hasSupabase || !supabase) {
     return;
   }
+  const member = await currentMember();
+  if (!member) return;
 
   const season = Number(formData.get("season"));
   const seasonType = formData.get("season_type")?.toString() || "regular";
   const week = Number(formData.get("week"));
   const fantasyTeamId = Number(formData.get("fantasy_team_id"));
+  const lineupMode = formData.get("lineup_mode")?.toString() === "team" ? "team" : "proposal";
 
   const parseId = (value) => {
     const num = Number(value);
@@ -52,9 +60,9 @@ async function saveLineup(formData) {
   if (!centerId || !forward1Id || !forward2Id || !guard1Id || !guard2Id || !t1Id || !t2Id) {
     return;
   }
+  if (new Set([centerId, forward1Id, forward2Id, guard1Id, guard2Id, t1Id, t2Id]).size !== 7) return;
 
-  await supabase.from("fantasy_lineups").upsert(
-    [{
+  const lineup = {
       season,
       season_type: seasonType,
       week,
@@ -73,13 +81,25 @@ async function saveLineup(formData) {
       t1_game_id: t1GameId,
       t2_id: t2Id,
       t2_game_id: t2GameId
-    }],
-    { onConflict: "season,season_type,week,fantasy_team_id" }
-  );
+  };
+  if (lineupMode === "team") {
+    const { error } = await supabase.from("fantasy_lineups").upsert(
+      [{ ...lineup, fantasy_team_id: fantasyTeamId }],
+      { onConflict: "season,season_type,week,fantasy_team_id" }
+    );
+    if (error) redirect(`/matchup?season=${season}&season_type=${seasonType}&week=${week}&view=team&save_error=1`);
+  } else {
+    const proposal = Object.fromEntries(Object.entries(lineup).filter(([key]) => key !== "fantasy_team_id"));
+    const { error } = await supabase.from("fantasy_lineup_proposals").upsert(
+      [{ ...proposal, member_name: member }],
+      { onConflict: "season,season_type,week,member_name" }
+    );
+    if (error) redirect(`/matchup?season=${season}&season_type=${seasonType}&week=${week}&view=proposal&save_error=1`);
+  }
 
   revalidatePath("/matchup");
-  revalidatePath("/scoreboard");
-  redirect(`/matchup?season=${season}&season_type=${seasonType}&week=${week}&saved=1`);
+  if (lineupMode === "team") revalidatePath("/scoreboard");
+  redirect(`/matchup?season=${season}&season_type=${seasonType}&week=${week}&view=${lineupMode}&saved=1`);
 }
 
 export const dynamic = "force-dynamic";
@@ -153,17 +173,19 @@ const getLockedPlayerIds = (games) => {
 
 export default async function MatchupPage({ searchParams }) {
   const resolvedSearchParams = await searchParams;
-  const season = Number(resolvedSearchParams?.season) || new Date().getFullYear();
-  const seasonType =
-    typeof resolvedSearchParams?.season_type === "string"
-      ? resolvedSearchParams.season_type
-      : "regular";
-  const rawWeekOptions = await getFantasyWeekOptions(season, seasonType);
+  const season = Number(resolvedSearchParams?.season) || 2026;
+  const savedWeeksByPhase = await Promise.all(["christmas", "regular", "playoffs"].map((phase) => getFantasyWeekOptions(season, phase)));
+  const allWeeks = savedWeeksByPhase.flat();
+  const currentWindow = chooseCurrentMatchup({ weeks: allWeeks });
+  const requestedPhase = typeof resolvedSearchParams?.season_type === "string" ? resolvedSearchParams.season_type : null;
+  const seasonType = requestedPhase || currentWindow?.season_type || "regular";
+  const rawWeekOptions = savedWeeksByPhase[["christmas", "regular", "playoffs"].indexOf(seasonType)] || [];
   const weekOptions = rawWeekOptions.map((week) => ({
     ...week,
     week: Number(week.week)
   }));
-  const selectedWeekNumber = Number(resolvedSearchParams?.week) || (weekOptions[0]?.week ?? null);
+  const phaseWindow = seasonType === currentWindow?.season_type ? currentWindow : chooseCurrentMatchup({ weeks: allWeeks, phase: seasonType });
+  const selectedWeekNumber = Number(resolvedSearchParams?.week) || phaseWindow?.week || weekOptions[0]?.week || null;
   const selectedWeek = weekOptions.find((week) => week.week === selectedWeekNumber) || null;
   const matchups = await getFantasyMatchups(season, seasonType);
   const fantasyTeams = await getFantasyTeams();
@@ -186,32 +208,92 @@ export default async function MatchupPage({ searchParams }) {
     ? teamNameById.get(currentMatchup.opponent_fantasy_team_id) ?? `Team ${currentMatchup.opponent_fantasy_team_id}`
     : null;
 
-  const roster = teamId ? await getFantasyRoster({ teamId }) : [];
+  const draftState = await getDraftState();
+  const teamPicks = draftState.picks.filter((pick) => normalizeTeam(pick.team_code) === "AS");
+  const playerIds = [...new Set(teamPicks.map((pick) => Number(pick.player_id)).filter(Number.isInteger))];
+  const [storedRoster, playerSummaries, seasonStats, identityResult, teamRatings] = playerIds.length
+    ? await Promise.all([
+        getFantasyRoster({ teamId }),
+        getPlayerSummaries(playerIds),
+        getPlayerStatAverages(2027, playerIds),
+        supabase.from("players").select("player_id,first_name,last_name,team_id,position,headshot").in("player_id", playerIds),
+        getLatestTeamRatings("kenpom")
+      ])
+    : [[], [], [], { data: [] }, new Map()];
+  const storedById = new Map(storedRoster.map((player) => [Number(player.player_id), player]));
+  const summaryById = new Map(playerSummaries.map((player) => [Number(player.player_id), player]));
+  const statsById = new Map(seasonStats.map((player) => [Number(player.player_id), player]));
+  const identityById = new Map((identityResult.data || []).map((player) => [Number(player.player_id), player]));
+  const roster = teamPicks.map((pick) => {
+    const id = Number(pick.player_id);
+    const stored = storedById.get(id) || {};
+    const summary = summaryById.get(id) || {};
+    const identity = identityById.get(id) || {};
+    const stats = statsById.get(id) || {};
+    return {
+      ...stored,
+      ...summary,
+      ...identity,
+      player_id: id,
+      player_position: pick.drafted_position,
+      team_id: identity.team_id ?? stored.team_id,
+      team_name: summary.team_name ?? stored.team_name ?? pick.college_team_name,
+      headshot: identity.headshot || stored.headshot || pick.headshot || null,
+      ppg: stats.ppg ?? null,
+      last5_ppg: stats.last5_ppg ?? null,
+      mpg: stats.mpg ?? null
+    };
+  });
   const centers = roster.filter((player) => normalizePosition(player.player_position) === "C");
   const forwards = roster.filter((player) => normalizePosition(player.player_position) === "F");
   const guards = roster.filter((player) => normalizePosition(player.player_position) === "G");
   const existingLineup = selectedWeekNumber
     ? await getFantasyLineup({ season, seasonType, week: selectedWeekNumber, teamId })
     : null;
-  const weekSchedule = selectedWeek
-    ? await getFantasyWeekPlayerSchedule({
-        teamId,
-        startDate: selectedWeek.start_date,
-        endDate: selectedWeek.end_date,
-        season,
-        includeCompleted: false
-      })
-    : [];
-  const weekScheduleAll = selectedWeek
-    ? await getFantasyWeekPlayerSchedule({
-        teamId,
-        startDate: selectedWeek.start_date,
-        endDate: selectedWeek.end_date,
-        season,
-        includeCompleted: true
-      })
-    : [];
+  const member = await currentMember();
+  const { data: proposals = [] } = selectedWeekNumber && hasSupabase && supabase
+    ? await supabase.from("fantasy_lineup_proposals").select("*").eq("season", season).eq("season_type", seasonType).eq("week", selectedWeekNumber)
+    : { data: [] };
+  const proposalByMember = Object.fromEntries(proposals.map((row) => [row.member_name, row]));
+  const selectedView = resolvedSearchParams?.view === "team" ? "team" : "proposal";
+  const activeLineup = selectedView === "team" ? existingLineup : proposalByMember[member];
+  const teamIds = [...new Set(roster.map((player) => Number(player.team_id)).filter(Number.isInteger))];
+  const scheduleColumns = "game_id,game_date,game_datetime,season,status,home_team_id,home_team_name,away_team_id,away_team_name";
+  const [homeGames, awayGames] = selectedWeek && teamIds.length && supabase
+    ? await Promise.all([
+        supabase.from("games").select(scheduleColumns).gte("game_date", selectedWeek.start_date).lte("game_date", selectedWeek.end_date).in("home_team_id", teamIds),
+        supabase.from("games").select(scheduleColumns).gte("game_date", selectedWeek.start_date).lte("game_date", selectedWeek.end_date).in("away_team_id", teamIds)
+      ])
+    : [{ data: [] }, { data: [] }];
+  const gamesById = new Map([...(homeGames.data || []), ...(awayGames.data || [])].map((game) => [Number(game.game_id), game]));
+  const weekScheduleAll = [...gamesById.values()].flatMap((game) => roster.flatMap((player) => {
+    const playerTeam = Number(player.team_id);
+    const isHome = playerTeam === Number(game.home_team_id);
+    const isAway = playerTeam === Number(game.away_team_id);
+    if (!isHome && !isAway) return [];
+    return [{
+      ...game,
+      player_id: player.player_id,
+      first_name: player.first_name,
+      last_name: player.last_name,
+      player_position: player.player_position,
+      opponent_id: isHome ? game.away_team_id : game.home_team_id,
+      opponent_name: isHome ? game.away_team_name : game.home_team_name,
+      home_away: isHome ? "Home" : "Away"
+    }];
+  }));
   const lockedPlayerIds = selectedWeek ? Array.from(getLockedPlayerIds(weekScheduleAll)) : [];
+
+  const opponentOptionsByPlayerId = {};
+  weekScheduleAll.forEach((game) => {
+    if (!game?.player_id || !game?.opponent_id) return;
+    const key = String(game.player_id);
+    opponentOptionsByPlayerId[key] ||= [];
+    const id = String(game.opponent_id);
+    if (!opponentOptionsByPlayerId[key].some((opponent) => opponent.id === id)) {
+      opponentOptionsByPlayerId[key].push({ id, label: teamAbbrById.get(game.opponent_id) ?? game.opponent_name ?? `Team ${id}` });
+    }
+  });
 
   const gameOptionsByPlayerId = {};
   if (selectedWeek) {
@@ -239,10 +321,20 @@ export default async function MatchupPage({ searchParams }) {
           teamAbbrById.get(game.opponent_id) ??
           game.opponent_name ??
           "--";
+        const opponentRating = teamRatings.get(Number(game.opponent_id)) || {};
         const location = game.home_away ? ` (${game.home_away})` : "";
+        const matchupLabel = game.home_away === "Away" ? `@${opponent}` : `vs ${opponent}`;
         return {
           value: String(game.game_id),
-          label: `${formatShortDate(game.game_date)} vs ${opponent}${location}`
+          label: `${formatShortDate(game.game_date)} ${matchupLabel}${location}`,
+          date_label: formatShortDate(game.game_date),
+          game_id: game.game_id,
+          game_date: game.game_date,
+          opponent,
+          opponent_defense_rank: opponentRating.drtg_rank ?? null,
+          opponent_defense_rating: opponentRating.drtg ?? null,
+          home_away: game.home_away,
+          status: game.status
         };
       });
     });
@@ -252,14 +344,14 @@ export default async function MatchupPage({ searchParams }) {
     <div className="page">
       <section className="section">
         <div className="section-title">
-          <h2>My Team</h2>
-          <span className="section-subtitle">Fantasy Team #{teamId} roster</span>
+          <h2>Fantasy Matchup</h2>
+          <span className="section-subtitle">{selectedWeek ? `${selectedWeek.label} · ${formatDate(selectedWeek.start_date)}–${formatDate(selectedWeek.end_date)}` : "Select a scoring window"}</span>
         </div>
         <form className="week-picker" method="get">
           <input type="hidden" name="season" value={season} />
           <select name="season_type" defaultValue={seasonType}>
-            <option value="regular">Regular</option>
-            <option value="preseason">Preseason</option>
+            <option value="christmas">Christmas Tournament</option>
+            <option value="regular">Regular Season</option>
           </select>
           <select name="week" defaultValue={selectedWeekNumber ?? ""}>
             {weekOptions.map((week) => (
@@ -279,12 +371,16 @@ export default async function MatchupPage({ searchParams }) {
       <section className="section">
         <div className="card upcoming-matchup">
           <div className="section-title">
-            <h2>Upcoming Matchup</h2>
+            <h2>{selectedView === "proposal" ? `${member || "My"} Proposal` : "A/S Team Lineup"}</h2>
             <span className="section-subtitle">
               {opponentName
                 ? `Week ${selectedWeekNumber} vs ${opponentName}`
                 : "Matchup scoring will appear once lineups are recorded."}
             </span>
+          </div>
+          <div className="lineup-view-switch" role="group" aria-label="Choose lineup to edit">
+            <a className={selectedView === "proposal" ? "solid-pill" : "ghost-pill"} href={`/matchup?season=${season}&season_type=${seasonType}&week=${selectedWeekNumber}&view=proposal`}>{member || "My"} Proposal</a>
+            <a className={selectedView === "team" ? "solid-pill" : "ghost-pill"} href={`/matchup?season=${season}&season_type=${seasonType}&week=${selectedWeekNumber}&view=team`}>Team Lineup</a>
           </div>
           <div className="section">
             <div>
@@ -307,20 +403,26 @@ export default async function MatchupPage({ searchParams }) {
             <input type="hidden" name="season_type" value={seasonType} />
             <input type="hidden" name="week" value={selectedWeekNumber ?? ""} />
             <input type="hidden" name="fantasy_team_id" value={teamId} />
+            <input type="hidden" name="lineup_mode" value={selectedView} />
             <LineupSelector
-              key={`${season}-${seasonType}-${selectedWeekNumber ?? "na"}`}
+              key={`${season}-${seasonType}-${selectedWeekNumber ?? "na"}-${selectedView}`}
               centers={centers}
               forwards={forwards}
               guards={guards}
               allPlayers={roster}
               teamAbbrById={teamAbbrByIdObject}
-              initialLineup={existingLineup}
+              initialLineup={activeLineup}
+              member={member}
+              ownProposal={proposalByMember[member]}
+              otherProposal={proposalByMember[member === "Andrew" ? "Sam" : "Andrew"]}
+              teamLineup={existingLineup}
+              lineupMode={selectedView}
               lockedPlayerIds={lockedPlayerIds}
               gameOptionsByPlayerId={gameOptionsByPlayerId}
             />
             <div>
-              <button className="solid-pill" type="submit" disabled={!selectedWeekNumber}>
-                Submit Lineup
+              <button className="solid-pill" type="submit" disabled={!selectedWeekNumber || !member}>
+                Save {selectedView === "proposal" ? "Proposal" : "Team Lineup"}
               </button>
             </div>
             {lockedPlayerIds.length > 0 ? (
@@ -329,59 +431,24 @@ export default async function MatchupPage({ searchParams }) {
             {resolvedSearchParams?.saved === "1" ? (
               <p className="lineup-success">Lineup saved for Week {selectedWeekNumber}.</p>
             ) : null}
+            {resolvedSearchParams?.save_error === "1" ? (
+              <p className="lineup-locked" role="alert">Unable to save. The proposal table may need to be added in Supabase, or the database rejected the lineup.</p>
+            ) : null}
           </form>
         </div>
       </section>
 
 
 
-      <section className="section split">
-        <div className="card">
+      <section className="section">
+        <div className="card matchup-roster-card">
           <div className="section-title">
             <h2>Roster</h2>
-            <span className="section-subtitle">Grouped by position</span>
+            <span className="section-subtitle">Players and available games in this scoring window</span>
           </div>
-          <RosterGroup title="Centers" rows={centers} teamAbbrById={teamAbbrByIdObject} />
-          <RosterGroup title="Forwards" rows={forwards} teamAbbrById={teamAbbrByIdObject} />
-          <RosterGroup title="Guards" rows={guards} teamAbbrById={teamAbbrByIdObject} />
-        </div>
-        <div className="card">
-          <div className="section-title">
-            <h2>Upcoming Games</h2>
-            <span className="section-subtitle">
-              {selectedWeek
-                ? `Week ${selectedWeek.week} (${formatDate(selectedWeek.start_date)} -> ${formatDate(selectedWeek.end_date)})`
-                : "Select a week to view games."}
-            </span>
-          </div>
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Player</th>
-                <th>Pos</th>
-                <th>Opponent</th>
-                <th>H/A</th>
-              </tr>
-            </thead>
-            <tbody>
-              {weekSchedule.length === 0 ? (
-                <tr>
-                  <td colSpan={5}>No upcoming games found for this week.</td>
-                </tr>
-              ) : (
-                weekSchedule.map((game) => (
-                  <tr key={`${game.game_id}-${game.player_id}`}>
-                    <td>{formatDate(game.game_date)}</td>
-                    <td>{`${game.first_name ?? ""} ${game.last_name ?? ""}`.trim()}</td>
-                    <td>{game.player_position ?? "--"}</td>
-                    <td>{teamAbbrById.get(game.opponent_id) ?? game.opponent_name ?? "--"}</td>
-                    <td>{game.home_away ?? "--"}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+          <RosterGroup title="Centers" rows={centers} teamAbbrById={teamAbbrByIdObject} opponentOptionsByPlayerId={opponentOptionsByPlayerId} gamesByPlayerId={gameOptionsByPlayerId} />
+          <RosterGroup title="Forwards" rows={forwards} teamAbbrById={teamAbbrByIdObject} opponentOptionsByPlayerId={opponentOptionsByPlayerId} gamesByPlayerId={gameOptionsByPlayerId} />
+          <RosterGroup title="Guards" rows={guards} teamAbbrById={teamAbbrByIdObject} opponentOptionsByPlayerId={opponentOptionsByPlayerId} gamesByPlayerId={gameOptionsByPlayerId} />
         </div>
       </section>
     </div>

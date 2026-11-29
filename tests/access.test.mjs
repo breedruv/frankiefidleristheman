@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { memberName, requiresMember, sessionTokens, shouldVerifyUserInProxy } from '../lib/access.mjs';
+import { localMemberBypass, memberName, requiresMember, sessionTokens, shouldVerifyUserInProxy } from '../lib/access.mjs';
+
+test('local bypass works only on localhost in development for approved members', () => {
+  assert.equal(localMemberBypass('development', 'localhost', 'Andrew'), 'Andrew');
+  assert.equal(localMemberBypass('production', 'localhost', 'Andrew'), null);
+  assert.equal(localMemberBypass('development', 'example.com', 'Andrew'), null);
+  assert.equal(localMemberBypass('development', 'localhost', 'Other'), null);
+});
 
 test('removed password reset page remains private', () => {
   assert.equal(requiresMember('/api/auth/session', 'POST', false), false);
