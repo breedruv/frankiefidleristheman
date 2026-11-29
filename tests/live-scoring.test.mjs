@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { easternGameDay, extractSummaryStats, missingStartedGames, pendingGames, nextCheckSeconds, parseScoreboardEvents, parseSummaryEvent, planGameFetches, scoreboardDates } from '../lib/liveScoring.mjs';
+import { easternDate, easternGameDay, extractSummaryStats, missingStartedGames, pendingGames, nextCheckSeconds, parseScoreboardEvents, parseSummaryEvent, planGameFetches, scoreboardDates } from '../lib/liveScoring.mjs';
 
 const event = (id, state, home, away, date = '2026-11-03T23:00Z') => ({
   id: String(id),
@@ -85,4 +85,10 @@ test('pending games skip finals and stuck games, earliest tip first', () => {
     { game_id: 4, status: null, game_datetime: '2026-11-02T23:30:00Z' }
   ];
   assert.deepEqual(pendingGames(games, now).map((g) => g.game_id), [4, 1]);
+});
+
+test('easternDate files late tips under the ET day', () => {
+  assert.equal(easternDate('2026-12-03T03:30Z'), '2026-12-02');
+  assert.equal(easternDate('2026-12-05T20:00Z'), '2026-12-05');
+  assert.equal(easternDate(null), null);
 });

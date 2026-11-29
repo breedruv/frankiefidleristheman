@@ -4,6 +4,7 @@ import json
 import os
 import time
 from datetime import datetime, timezone, date
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -120,11 +121,19 @@ def discover_available_teams(timeout):
     return sorted(set(team_ids))
 
 
+EASTERN = ZoneInfo("America/New_York")
+
+
+def eastern_date(value):
+    """Game day in Eastern time: a 10:30pm ET tip is 03:30Z the next day, but fantasy windows use ET dates."""
+    return value.astimezone(EASTERN).date() if value.tzinfo else value.date()
+
+
 def parse_iso_date(value):
     if not value:
         return None
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).date()
+        return eastern_date(datetime.fromisoformat(value.replace("Z", "+00:00")))
     except ValueError:
         return None
 
@@ -695,7 +704,7 @@ def run_schedule(conn, season, sleep, timeout, include_nonfinal=False):
                 away = next((c for c in competitors if c.get("homeAway") == "away"), None)
 
                 game_datetime = parse_iso_datetime(event.get("date"))
-                game_date = game_datetime.date() if game_datetime else parse_iso_date(event.get("date"))
+                game_date = eastern_date(game_datetime) if game_datetime else parse_iso_date(event.get("date"))
                 game_id = str(event.get("id"))
 
                 game_status = extract_event_status(event)
@@ -788,7 +797,7 @@ def extract_game_from_summary(summary, season, game_id):
 
     date_value = competition.get("date") or header.get("date")
     game_datetime = parse_iso_datetime(date_value)
-    game_date = game_datetime.date() if game_datetime else parse_iso_date(date_value)
+    game_date = eastern_date(game_datetime) if game_datetime else parse_iso_date(date_value)
     if not game_date:
         game_date = extract_game_date(summary)
 
@@ -1126,7 +1135,7 @@ def run_schedule_supabase(client, season, sleep, timeout, include_nonfinal=False
             away = next((c for c in competitors if c.get("homeAway") == "away"), None)
 
             game_datetime = parse_iso_datetime(event.get("date"))
-            game_date = game_datetime.date() if game_datetime else parse_iso_date(event.get("date"))
+            game_date = eastern_date(game_datetime) if game_datetime else parse_iso_date(event.get("date"))
             game_id = str(event.get("id"))
 
             if not game_id:
