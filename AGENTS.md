@@ -28,6 +28,18 @@ Next.js web app for Andrew and Sam's shared fantasy college basketball team in a
 - Never read `.next/`, `node_modules/` or `out/`.
 - Prefer native Next.js features (`next/image`, `next/link`, App Router) before external packages.
 
+## Planning and building with Claude and Codex
+Use the full process for scoring, lineups, access control, database changes and new pages. For small fixes, just build and review.
+
+1. **Plan** (Claude, plan mode by default): write `tasks/<feature>.md` with the goal, how we will know it works, steps, open questions, builder and reviewer.
+2. **Plan check** (the other tool): add gaps and risks to that file. No code changes.
+3. **Approve:** Andrew approves the plan and settles open questions before building.
+4. **Build** (one tool): work on a feature branch, run the tests and commit.
+5. **Review** (the tool that did not write the code): add findings to the task file. No code changes.
+6. **Fix and ship:** the builder fixes the findings. Andrew approves the merge into `main` and any push.
+
+The task file is the handoff; do not rely on the other tool's chat history. Only one tool changes the working folder at a time, so commit before switching.
+
 ## Access and identity
 - Public product name: **Fantasy College Basketball**. Never show "B Town Sparties" to signed-out visitors.
 - Members are Andrew and Sam (Supabase magic link, `app_metadata.member_name`). No public registration. Both are full league administrators and may enter any team's official lineup and the full scoreboard.
