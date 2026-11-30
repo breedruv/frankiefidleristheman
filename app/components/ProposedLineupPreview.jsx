@@ -6,9 +6,9 @@ const exampleProposals = {
   Sam: ["Patrick Ngongba II vs Opponent", "Tre Carroll vs Opponent", "Pryce Sandfort vs Opponent", "Bennett Stirtz vs Opponent", "Kylan Boswell vs Opponent", "Nijel Pack vs Opponent", "Anthony Roy vs Opponent"]
 };
 
-export default function ProposedLineupPreview({ proposals = exampleProposals, title = "Proposed lineups", compact = false }) {
+export default function ProposedLineupPreview({ proposals = exampleProposals, title = "Proposed lineups", subtitle = "Friday–Sunday · locks Friday at noon ET", compact = false }) {
   return <section className={styles.card} data-compact={compact || undefined} aria-label="Proposed lineup layout preview">
-    <div className={styles.heading}><div><span>{compact ? "Current scoring window" : "Dashboard study"}</span><h2>{title}</h2></div><small>Friday–Sunday · locks Friday at noon ET</small></div>
+    <div className={styles.heading}><div><span>{compact ? "Current scoring window" : "Dashboard study"}</span><h2>{title}</h2></div><small>{subtitle}</small></div>
     <div className={styles.columns}>
       {Object.entries(proposals).map(([owner, players]) => <section key={owner} className={styles.column}><h3>{owner}</h3>{slots.map((slot, index) => <div className={`${styles.row} ${slot === "T1" ? styles.tiebreaker : ""}`} key={slot}><b>{slot}</b><span>{players[index]}</span></div>)}</section>)}
     </div>

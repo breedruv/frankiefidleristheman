@@ -7,9 +7,51 @@ import { buildOpeningTournamentMatchups, buildRegularSeasonMatchups } from "../l
 import { seasonCalendar } from "../lib/seasonCalendar.mjs";
 import { DEFAULT_TEAMS } from "../lib/draftRules.mjs";
 import { buildSampleLineup } from "../lib/sampleMatchup.mjs";
+import { supabase, hasSupabase } from "../lib/supabase";
 import HomeDashboard from "./components/HomeDashboard";
 
 export const dynamic = "force-dynamic";
+
+const SLOTS = ["center", "forward1", "forward2", "guard1", "guard2", "t1", "t2"];
+
+// Andrew's and Sam's saved proposals for the current scoring window, one "Player vs OPP" label per slot.
+// A slot left on "Auto (first game)" shows the player's first game in the window.
+async function getDashboardProposals(window) {
+  const empty = () => Array(7).fill("No proposal yet");
+  const result = { Andrew: empty(), Sam: empty() };
+  if (!window || !hasSupabase || !supabase) return result;
+  const { data: rows, error } = await supabase.from("fantasy_lineup_proposals").select("*")
+    .eq("season", window.season ?? 2026).eq("season_type", window.season_type).eq("week", window.week);
+  if (error || !rows?.length) return result;
+  const playerIds = [...new Set(rows.flatMap((row) => SLOTS.map((slot) => row[`${slot}_id`])).filter(Boolean))];
+  const { data: players = [] } = await supabase.from("players").select("player_id,first_name,last_name,team_id").in("player_id", playerIds);
+  const playerById = new Map(players.map((player) => [Number(player.player_id), player]));
+  const teamIds = [...new Set(players.map((player) => player.team_id).filter(Boolean))];
+  const columns = "game_id,game_datetime,home_team_id,away_team_id";
+  const [home, away] = teamIds.length ? await Promise.all([
+    supabase.from("games").select(columns).gte("game_date", window.start_date).lte("game_date", window.end_date).in("home_team_id", teamIds),
+    supabase.from("games").select(columns).gte("game_date", window.start_date).lte("game_date", window.end_date).in("away_team_id", teamIds)
+  ]) : [{ data: [] }, { data: [] }];
+  const games = [...(home.data || []), ...(away.data || [])].sort((a, b) => String(a.game_datetime).localeCompare(String(b.game_datetime)));
+  const opponentIds = [...new Set(games.flatMap((game) => [game.home_team_id, game.away_team_id]).filter(Boolean))];
+  const { data: teams = [] } = opponentIds.length ? await supabase.from("teams").select("team_id,abbreviation,short_display_name").in("team_id", opponentIds) : { data: [] };
+  const teamLabel = new Map(teams.map((team) => [Number(team.team_id), team.abbreviation || team.short_display_name]));
+  const label = (playerId, gameId) => {
+    const player = playerById.get(Number(playerId));
+    if (!player) return playerId ? `Player ${playerId}` : "—";
+    const name = `${player.first_name} ${player.last_name}`;
+    const teamGames = games.filter((game) => [Number(game.home_team_id), Number(game.away_team_id)].includes(Number(player.team_id)));
+    const game = teamGames.find((row) => Number(row.game_id) === Number(gameId)) || teamGames[0];
+    if (!game) return `${name} · no game`;
+    const isHome = Number(game.home_team_id) === Number(player.team_id);
+    const opponent = teamLabel.get(Number(isHome ? game.away_team_id : game.home_team_id)) || "TBD";
+    return `${name} ${isHome ? "vs" : "@"} ${opponent}`;
+  };
+  for (const row of rows) {
+    if (result[row.member_name]) result[row.member_name] = SLOTS.map((slot) => label(row[`${slot}_id`], row[`${slot}_game_id`]));
+  }
+  return result;
+}
 
 export default async function HomePage({ searchParams }) {
   const member = await currentMember();
@@ -97,5 +139,9 @@ export default async function HomePage({ searchParams }) {
     }));
     sampleLineups = { home: buildSampleLineup(selected("AS")), away: buildSampleLineup(selected("BJ"), 1) };
   }
-  return <HomeDashboard roster={roster} rosterPlayers={rosterPlayers} teamName={ourTeam?.name || "B Town Sparties"} matchup={matchup} sampleLineups={sampleLineups} />;
+  const proposals = await getDashboardProposals(matchup.window).catch((error) => {
+    console.warn("Home proposals are unavailable", error.message);
+    return undefined;
+  });
+  return <HomeDashboard roster={roster} rosterPlayers={rosterPlayers} teamName={ourTeam?.name || "B Town Sparties"} matchup={matchup} sampleLineups={sampleLineups} proposals={proposals} />;
 }

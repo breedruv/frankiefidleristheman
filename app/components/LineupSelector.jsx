@@ -409,6 +409,11 @@ export default function LineupSelector({
           ))}
         </select>
       </label>
+      {/* Disabled (locked) selects are not submitted, so locked slots keep their values through hidden fields. */}
+      {[["center", centerId, centerGameId], ["forward1", forward1Id, forward1GameId], ["forward2", forward2Id, forward2GameId],
+        ["guard1", guard1Id, guard1GameId], ["guard2", guard2Id, guard2GameId], ["t1", t1Id, t1GameId], ["t2", t2Id, t2GameId]]
+        .filter(([, id]) => isSelectedLocked(id))
+        .map(([slot, id, gameId]) => <span key={`locked-${slot}`} hidden><input type="hidden" name={`${slot}_id`} value={id} /><input type="hidden" name={`${slot}_game_id`} value={gameId || ""} /></span>)}
     </div>
   );
 }

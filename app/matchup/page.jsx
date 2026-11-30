@@ -53,14 +53,12 @@ async function saveLineup(formData) {
   const t1GameId = parseId(formData.get("t1_game_id"));
   const t2GameId = parseId(formData.get("t2_game_id"));
 
-  if (!season || !week || !fantasyTeamId) {
-    return;
-  }
-
-  if (!centerId || !forward1Id || !forward2Id || !guard1Id || !guard2Id || !t1Id || !t2Id) {
-    return;
-  }
-  if (new Set([centerId, forward1Id, forward2Id, guard1Id, guard2Id, t1Id, t2Id]).size !== 7) return;
+  const back = (error) => redirect(`/matchup?season=${season}&season_type=${seasonType}&week=${week}&view=${lineupMode}&save_error=${error}`);
+  if (!season || !week) back("week");
+  // Only the shared team lineup needs the fantasy team row; personal proposals are keyed by member.
+  if (lineupMode === "team" && !fantasyTeamId) back("team");
+  if (!centerId || !forward1Id || !forward2Id || !guard1Id || !guard2Id || !t1Id || !t2Id) back("incomplete");
+  if (new Set([centerId, forward1Id, forward2Id, guard1Id, guard2Id, t1Id, t2Id]).size !== 7) back("duplicate");
 
   const lineup = {
       season,
@@ -87,17 +85,18 @@ async function saveLineup(formData) {
       [{ ...lineup, fantasy_team_id: fantasyTeamId }],
       { onConflict: "season,season_type,week,fantasy_team_id" }
     );
-    if (error) redirect(`/matchup?season=${season}&season_type=${seasonType}&week=${week}&view=team&save_error=1`);
+    if (error) back("1");
   } else {
     const proposal = Object.fromEntries(Object.entries(lineup).filter(([key]) => key !== "fantasy_team_id"));
     const { error } = await supabase.from("fantasy_lineup_proposals").upsert(
       [{ ...proposal, member_name: member }],
       { onConflict: "season,season_type,week,member_name" }
     );
-    if (error) redirect(`/matchup?season=${season}&season_type=${seasonType}&week=${week}&view=proposal&save_error=1`);
+    if (error) back("1");
   }
 
   revalidatePath("/matchup");
+  revalidatePath("/");
   if (lineupMode === "team") revalidatePath("/scoreboard");
   redirect(`/matchup?season=${season}&season_type=${seasonType}&week=${week}&view=${lineupMode}&saved=1`);
 }
@@ -431,8 +430,13 @@ export default async function MatchupPage({ searchParams }) {
             {resolvedSearchParams?.saved === "1" ? (
               <p className="lineup-success">Lineup saved for Week {selectedWeekNumber}.</p>
             ) : null}
-            {resolvedSearchParams?.save_error === "1" ? (
-              <p className="lineup-locked" role="alert">Unable to save. The proposal table may need to be added in Supabase, or the database rejected the lineup.</p>
+            {resolvedSearchParams?.save_error ? (
+              <p className="lineup-locked" role="alert">{{
+                incomplete: "Not saved: fill all seven slots (C, F, F, G, G, T1, T2). Locked players can't be changed after their game starts.",
+                duplicate: "Not saved: each player can fill only one slot.",
+                team: "Not saved: the A/S fantasy team is missing from fantasy_teams.",
+                week: "Not saved: choose a scoring window first."
+              }[resolvedSearchParams.save_error] || "Unable to save. The database rejected the lineup."}</p>
             ) : null}
           </form>
         </div>
