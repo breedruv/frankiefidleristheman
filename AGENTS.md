@@ -95,6 +95,7 @@ PPG (with a toggle to include or exclude `MIN = 0` games), MPG, FGM, FGA, 3PM, 3
 - Ask before introducing paid services.
 
 ## Still to build
+- **Lineup importer** for the league's `.xls` workbook, one of the first tasks (`tasks/lineup-importer.md`).
 - **Matchup winners:** `lib/matchupDecision.mjs` is tested but nothing in the app calls it. Wire it to results, advancement and manual override.
 - **Lineup lock:** the Matchup page locks each player 1 hour before tip-off; change it to the 1:00 PM rule above, keeping admin updates after the lock.
 - **Next project:** Jeff Crose Memorial Christmas Tournament page and Regular Season page with results and standings.
