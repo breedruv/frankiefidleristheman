@@ -51,7 +51,7 @@ Andrew or Sam uploads the league's lineup workbook (`.xls`), reviews the matches
 The workbook says an unspecified game counts as the **first game the player plays**, and a numbered game means that **scheduled** game. `fantasy_lineup_scores` (`db/live-scoring.sql`) uses the team's first scheduled game when none is given, so a player who sits it out scores nothing even if they play later in the window. `fantasy_lineup_details` and live scoring need the same check.
 
 ## Open questions
-1. Upload inside the app (planned) or a script run on a PC?
+1. Upload inside the app (planned) or a script run on a PC? Andrew's first thought was a script. The sample is 458 KB, within web upload limits; a Node `.xls` reader is still untested.
 2. Confirm the game rule above. Fix it in this task or with matchup winners?
 3. Will later files keep this layout, one file per scoring window?
 
