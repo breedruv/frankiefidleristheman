@@ -6,6 +6,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mjs",
+    "test:py": "python -m unittest discover -s tests -p \"test_*.py\"",
     "sync:roster": "python python/espn_ingest.py roster --use-supabase",
     "sync:schedule": "python python/espn_ingest.py schedule --use-supabase",
     "sync:stats": "python python/espn_ingest.py stats --use-supabase",

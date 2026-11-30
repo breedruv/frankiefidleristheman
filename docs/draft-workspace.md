@@ -44,17 +44,16 @@ The migration adds block metadata, shortlist storage, and atomic save functions.
 New tables/functions deny direct anonymous and authenticated access; the server
 uses its service role after checking the signed-in member and list ownership.
 
-## Pre-draft privacy
+## Public access
 
-Keep `PRE_DRAFT_PRIVATE=false` while building. To restrict the public website,
-set it to `true` in the deployment's server environment and redeploy. Locally,
-restart Next.js after changing it.
+With `PRE_DRAFT_PRIVATE=false` (normal, in season), visitors can view the home
+page, scoreboard and draft board. For draft mode, set it to `true` in the
+deployment's server environment and redeploy (locally, restart Next.js). Visitors
+can then view only `/draft/board`, its configuration and recorded-pick read
+endpoints, and the sign-in screen.
 
-Visitors can then view `/draft/board`, its configuration and recorded-pick read
-endpoints, and the sign-in screen. Other pages redirect to sign-in; private API
-requests return 401. Public navigation and player research beneath the board are
-hidden. All draft writes and shortlist reads/writes require membership even while
-the site's research pages are open during development.
+In both modes other pages redirect to sign-in, private API requests return 401,
+and all writes and shortlist reads/writes require membership.
 
 ## Draft behavior
 

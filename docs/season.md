@@ -1,0 +1,31 @@
+# In-season screens
+
+Dashboard, matchup and lineup decisions. Scoring, lock time and calendar rules are in `AGENTS.md`.
+
+## Home dashboard (signed in)
+- The signed-in home dashboard is Andrew/Sam’s weekly command center; the signed-out post-draft home remains the public scoreboard.
+- Its header identifies B Town Sparties with current rank, season W-L record, and OW record.
+- The primary matchup view shows proposed C, F, F, G, G, T1 and T2 slots plus the weekly total.
+- Roster rows provide a configurable season PPG or last-five PPG display, injury/availability status, and restrained game-week context. Each player links to their private detail page.
+- Weekly highlights include the highest starting-five score and highest starting-five PPG, with the fantasy team shown for each. The average divides by starters who have played in the active scoring period, not all five starters.
+- Andrew and Sam need separate, persistent proposed C/F/F/G/G/T1/T2 lineups. Both proposals are visible to both users and persist historically with the relevant scoring window.
+- Each scoring window stores only each user's latest proposal, not an edit history.
+- The dashboard displays Andrew’s and Sam’s proposals as mirrored vertical columns—C, F1, F2, G1, G2, then T1 and T2—for quick comparison. Each compact row shows only the slot, player name, and the player’s upcoming college opponent (for example, `C Player Name vs Team B`); detailed stats stay on the private Lineups page to avoid duplication.
+- Each user’s Season PPG / Last 5 PPG dashboard choice persists as a personal preference.
+- Historical weekly views must show the team, proposals, and data as they stood in that scoring window.
+
+## Matchup selection
+- Current Matchup selection: choose the active scoring window in Eastern time; otherwise select the next upcoming one, or allow advancing to the next matchup once the current game is complete. During overlap, prioritize the Christmas Tournament while A/S remains alive (fewer than two tournament losses); otherwise prioritize Regular Season. Provide a Christmas/Regular toggle during overlap.
+- Christmas Tournament matchups advance automatically from finalized scoring results, with Andrew/Sam admin controls to manually override a bracket result or next pairing when needed.
+
+## Matchup lineup workspace (confirmed 2026-11-26)
+- The Matchup page reads persisted `fantasy_weeks` and uses the shared date-window logic to select the active or next relevant scoring window.
+- The logged-in member edits their own proposal by default. A separate Team Lineup view edits the shared A/S lineup; saving a personal proposal never changes that shared lineup.
+- A player may appear in a personal proposal and the Team Lineup at the same time, but cannot occupy multiple slots within one lineup.
+- When a player is already assigned in another lineup, show the owner and slot (for example, “Sam G1”); show only the slot (for example, “G1”) when referring to the Team Lineup.
+- Changing a slot to a player already in another slot swaps the players. Quick Add fills the next open eligible starter position first, then T1/T2.
+- Each roster player has an expandable game table, latest game shown first, with controls to show 10 or all games. The selected scoring window’s multiple games remain selectable for each lineup slot.
+- Proposal persistence is stored separately in `fantasy_lineup_proposals`; setup is in `db/matchup-proposals.sql` and `db/schema.sql`.
+- The game-history panel looks up each player’s most recent game against an NCAA opponent on the selected scoring-window schedule.
+- Matchup roster layout: position group tables place headshot/name, team, stats, a narrow visual spacer, then one game column per scheduled game in that scoring window. Do not render a separate Upcoming Games panel. Keep ESPN links on each game entry; player names are plain labels in this view.
+- Each scoring-window game cell has a Select action that adds the player and that specific game to the active proposal/team lineup, using the next open eligible slot; if already selected, it updates the selected game. Show KenPom defensive rank and defensive efficiency for the NCAA opponent in each game cell when available.
