@@ -132,6 +132,16 @@ Optional flags:
 - `--force` to re-import existing games
 - `--sleep 0.5` to slow requests
 
+## Weekly lineups
+
+Preview the league's lineup workbook, then add `--apply` to save all eight lineups:
+```bash
+python python/import_lineups.py "path/to/Lineups.xls" --season-type christmas --week 1
+```
+Names it cannot match are asked about in the terminal (or passed with `--pick` and `--game`; see `--help`). Needs
+`pip install -r python/requirements.txt` and the week's matchups from the Admin weeks page. Do not copy the
+workbook into this project.
+
 ## CBS and Yahoo rosters
 
 `python python/source_rosters.py` fetches CBS Sports and Yahoo Sports rosters for every `AVAILABLE_TEAMS` school and writes

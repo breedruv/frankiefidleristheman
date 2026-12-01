@@ -14,6 +14,9 @@ Dashboard, matchup and lineup decisions. Scoring, lock time and calendar rules a
 - Each user’s Season PPG / Last 5 PPG dashboard choice persists as a personal preference.
 - Historical weekly views must show the team, proposals, and data as they stood in that scoring window.
 
+## Scoreboard
+- Without a chosen phase or week, the scoreboard opens the current (or next) scoring window.
+
 ## Matchup selection
 - Current Matchup selection: choose the active scoring window in Eastern time; otherwise select the next upcoming one, or allow advancing to the next matchup once the current game is complete. During overlap, prioritize the Christmas Tournament while A/S remains alive (fewer than two tournament losses); otherwise prioritize Regular Season. Provide a Christmas/Regular toggle during overlap.
 - Christmas Tournament matchups advance automatically from finalized scoring results, with Andrew/Sam admin controls to manually override a bracket result or next pairing when needed.

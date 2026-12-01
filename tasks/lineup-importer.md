@@ -1,7 +1,17 @@
 # Plan: Lineup spreadsheet importer
 
-Status: draft, waiting for plan check and Andrew's approval
-Builder: Claude (proposed). Reviewer: Codex.
+Status: built 2026-11-30, waiting for review and merge. Andrew approved building without a plan check.
+Builder: Claude. Reviewer: Codex.
+
+## Result
+- `python/import_lineups.py` and `tests/test_import_lineups.py`; Round 1 lineups saved (54 names matched, `Dulijovic` -> Asim Djulovic and `Kharchakov` -> Ivan Kharchenkov chosen by Claude).
+- Default-game rule added as `fantasy_default_game` and applied to the database; it matched all 140 drafted players who played Nov. 9-15, including 2 who sat out their first game.
+- Round 1 and regular-season Weeks 1-14 matchups loaded from Admin weeks.
+- Scoreboard opens the current window and shows opponents and headshots.
+- Follow-up: stored game dates hold UTC days again; scoring and the importer use the tip time's Eastern day.
+
+## Review findings
+(Codex adds findings here.)
 
 ## Decision (2026-11-30)
 Andrew uploads every time, so the first version is a script run on Andrew's PC. A web upload can come later.
@@ -55,9 +65,9 @@ Andrew runs a script on the league's lineup workbook (`.xls`), reviews the match
 ## Related scoring gap
 The workbook says an unspecified game counts as the **first game the player plays**, and a numbered game means that **scheduled** game. `fantasy_lineup_scores` (`db/live-scoring.sql`) uses the team's first scheduled game when none is given, so a player who sits it out scores nothing even if they play later in the window. `fantasy_lineup_details` and live scoring need the same check.
 
-## Open questions
-1. Confirm the game rule above. Fix it in this task or with matchup winners?
-2. Will later files keep this layout, one file per scoring window?
+## Answers (2026-11-30)
+1. The first game the player actually plays counts. Fixed in this task.
+2. Same layout each time; team numbers move around.
 
 ## Plan check findings
 (Codex adds gaps and risks here.)

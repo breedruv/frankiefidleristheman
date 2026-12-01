@@ -9,6 +9,8 @@ import AutoSubmitSelect from "../components/AutoSubmitSelect";
 import LiveRefresh from "../components/LiveRefresh";
 import { sampleScoreboard } from "../../lib/sampleScoreboard.mjs";
 import { formatFocusedGame } from "../../lib/scoreboardFocus.mjs";
+import { chooseCurrentMatchup } from "../../lib/currentMatchup.mjs";
+import { DRAFT_SEASON } from "../../lib/draftRules.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -35,17 +37,23 @@ export default async function ScoreboardPage({ searchParams }) {
   const resolvedSearchParams = await searchParams;
   const isSample = process.env.NODE_ENV !== "production" && resolvedSearchParams?.sample === "scoreboard";
   const sample = isSample ? sampleScoreboard() : null;
-  const season = Number(resolvedSearchParams?.season) || (isSample ? 2026 : new Date().getFullYear());
-  const seasonType =
-    typeof resolvedSearchParams?.season_type === "string"
-      ? resolvedSearchParams.season_type
-      : "regular";
+  const season = Number(resolvedSearchParams?.season) || DRAFT_SEASON;
+  const requestedPhase = typeof resolvedSearchParams?.season_type === "string" ? resolvedSearchParams.season_type : null;
+  // Without a chosen phase or week, open the window being played now (or the next one).
+  const currentWindow = isSample ? null : chooseCurrentMatchup({
+    weeks: (await Promise.all(["christmas", "regular", "playoffs"].map((phase) => getFantasyWeekOptions(season, phase)))).flat(),
+    phase: requestedPhase
+  });
+  const seasonType = requestedPhase || currentWindow?.season_type || "regular";
   const rawWeekOptions = isSample ? [sample.week] : await getFantasyWeekOptions(season, seasonType);
   const weekOptions = rawWeekOptions.map((week) => ({
     ...week,
     week: Number(week.week)
   }));
-  const selectedWeekNumber = Number(resolvedSearchParams?.week) || (weekOptions[0]?.week ?? null);
+  const requestedWeek = Number(resolvedSearchParams?.week);
+  const selectedWeekNumber = weekOptions.some((week) => week.week === requestedWeek)
+    ? requestedWeek
+    : Number(currentWindow?.week) || (weekOptions[0]?.week ?? null);
   const selectedWeek = weekOptions.find((week) => week.week === selectedWeekNumber) || null;
   const selectedGameParam =
     typeof resolvedSearchParams?.game === "string" ? resolvedSearchParams.game : "overall";

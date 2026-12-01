@@ -61,6 +61,8 @@ The task file is the handoff; do not rely on the other tool's chat history. Only
 - T1 and T2 are players the team selects, of any eligible position. All seven players are unique.
 - Lineups lock at 1:00 PM Eastern on the day of the scoring window's first tip-off (Christmas Round 1: Nov. 30, 2026 at 1:00 PM).
 - Andrew or Sam, as admins, can still enter or update lineups after the lock.
+- When no game is specified, the player's first game actually played in the window counts. A specified game 2 (or later) means the college team's Nth scheduled game.
+- Andrew imports the league's `.xls` lineup workbook with `python/import_lineups.py` (see `python/README.md`). Its layout stays the same; team blocks move with the yearly numbers.
 
 ### Scoring
 - Each fantasy team plays one opponent per scoring window.
@@ -75,7 +77,7 @@ The task file is the handoff; do not rely on the other tool's chat history. Only
 ### 2026 calendar
 Scoring windows come from `fantasy_weeks` (import rows: `data/fantasy-import-2026/fantasy_weeks.csv`); their length varies.
 - Jeff Crose Memorial Christmas Tournament (double elimination): Nov. 30-Dec. 6, Dec. 7-13, Dec. 14-20, Dec. 21-31, Jan. 1-3, Jan. 4-10, and Jan. 11-14 only if a seventh round is needed.
-- Regular season: Dec. 21 through Week 15 (Feb. 19-21). There are 14 pairing weeks from the snake order; Week 15 is seeded 1v8, 2v7, 3v6, 4v5.
+- Regular season: Dec. 21 through Week 15 (Feb. 19-21). There are 14 pairing weeks; the pairings by team number repeat every year (`lib/regularSeasonSchedule.mjs`). Week 15 is seeded 1v8, 2v7, 3v6, 4v5.
 - Playoffs: Feb. 22-28 (1v4, 2v3) and Mar. 1-7 (W1vW2, L1vL2).
 
 ## Data rules
@@ -96,7 +98,9 @@ PPG (with a toggle to include or exclude `MIN = 0` games), MPG, FGM, FGA, 3PM, 3
 - Ask before introducing paid services.
 
 ## Still to build
-- **Lineup importer** for the league's `.xls` workbook, as a script run on Andrew's PC; one of the first tasks (`tasks/lineup-importer.md`).
+- **Collector PC update:** game dates are being stored as UTC days again, most likely by an old collector copy. Update it (`docs/collector.md`), then correct the stored 2027 dates.
+- Make the schedule setup more robust across seasons: regular-season pairings are fixed by team number; the tournament and Week 15 pairings are not.
+- The home dashboard still shows a proposal's first scheduled game when none is selected.
 - **Matchup winners:** `lib/matchupDecision.mjs` is tested but nothing in the app calls it. Wire it to results, advancement and manual override.
 - **Lineup lock:** the Matchup page locks each player 1 hour before tip-off; change it to the 1:00 PM rule above, keeping admin updates after the lock.
 - **Next project:** Jeff Crose Memorial Christmas Tournament page and Regular Season page with results and standings.

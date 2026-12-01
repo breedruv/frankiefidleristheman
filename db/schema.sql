@@ -704,6 +704,32 @@ LANGUAGE sql AS $$
   LIMIT row_limit;
 $$;
 
+-- League rule: with no game specified, a lineup player counts the first game they actually play in the window.
+-- Until they have played, show their next game that can still be played.
+CREATE OR REPLACE FUNCTION fantasy_default_game(player_param INTEGER, start_param DATE, end_param DATE)
+RETURNS INTEGER
+LANGUAGE sql STABLE AS $$
+  SELECT g.game_id
+  FROM players p
+  JOIN games g ON g.home_team_id = p.team_id OR g.away_team_id = p.team_id
+  LEFT JOIN player_games pg ON pg.game_id = g.game_id AND pg.player_id = p.player_id
+  LEFT JOIN live_player_games lpg ON lpg.game_id = g.game_id AND lpg.player_id = p.player_id
+  WHERE p.player_id = player_param
+    -- Eastern day from the tip time: stored game_date can hold the UTC day.
+    AND COALESCE((g.game_datetime AT TIME ZONE 'America/New_York')::date, g.game_date) BETWEEN start_param AND end_param
+    AND g.is_exhibition IS NOT TRUE
+  ORDER BY
+    CASE
+      WHEN COALESCE(pg.minutes, lpg.minutes, 0) > 0
+        OR COALESCE(pg.pts, lpg.pts, 0) + COALESCE(pg.fga, lpg.fga, 0) + COALESCE(pg.fta, lpg.fta, 0)
+         + COALESCE(pg.reb, lpg.reb, 0) + COALESCE(pg.ast, lpg.ast, 0) + COALESCE(pg.pf, lpg.pf, 0) > 0 THEN 0
+      WHEN g.status ILIKE 'final%' OR g.status ILIKE '%cancel%' OR g.status ILIKE '%postpone%' THEN 2
+      ELSE 1
+    END,
+    g.game_datetime ASC NULLS LAST, g.game_date ASC, g.game_id ASC
+  LIMIT 1;
+$$;
+
 DROP FUNCTION IF EXISTS fantasy_lineup_scores(INTEGER, INTEGER);
 DROP FUNCTION IF EXISTS fantasy_lineup_scores(INTEGER, INTEGER, TEXT);
 
@@ -770,21 +796,9 @@ LANGUAGE sql AS $$
       s.player_id,
       COALESCE(
         s.game_id,
-        fg.game_id
+        (SELECT fantasy_default_game(s.player_id, w.start_date, w.end_date) FROM week_range w)
       ) AS chosen_game_id
     FROM slots s
-    LEFT JOIN players p ON p.player_id = s.player_id
-    LEFT JOIN LATERAL (
-      SELECT g.game_id
-      FROM games g
-      JOIN week_range w
-        ON g.game_date >= w.start_date
-       AND g.game_date <= w.end_date
-      WHERE p.team_id IS NOT NULL
-        AND (g.home_team_id = p.team_id OR g.away_team_id = p.team_id)
-      ORDER BY g.game_date ASC NULLS LAST, g.game_id ASC
-      LIMIT 1
-    ) fg ON true
   ),
   games AS (
     SELECT
@@ -836,7 +850,9 @@ RETURNS TABLE (
   game_datetime TIMESTAMPTZ,
   game_date DATE,
   points INTEGER,
-  status TEXT
+  status TEXT,
+  headshot TEXT,
+  opponent_abbr TEXT
 )
 LANGUAGE sql AS $$
   WITH week_range AS (
@@ -869,30 +885,19 @@ LANGUAGE sql AS $$
       s.player_id,
       COALESCE(
         s.game_id,
-        fg.game_id
+        (SELECT fantasy_default_game(s.player_id, w.start_date, w.end_date) FROM week_range w)
       ) AS chosen_game_id
     FROM slots s
-    LEFT JOIN players p ON p.player_id = s.player_id
-    LEFT JOIN LATERAL (
-      SELECT g.game_id
-      FROM games g
-      JOIN week_range w
-        ON g.game_date >= w.start_date
-       AND g.game_date <= w.end_date
-      WHERE p.team_id IS NOT NULL
-        AND (g.home_team_id = p.team_id OR g.away_team_id = p.team_id)
-      ORDER BY g.game_date ASC NULLS LAST, g.game_id ASC
-      LIMIT 1
-    ) fg ON true
   ),
   chosen_games AS (
     SELECT
       c.slot,
       c.player_id,
       g.game_datetime AS game_datetime,
-      COALESCE(pg.game_date, g.game_date) AS game_date,
+      COALESCE((g.game_datetime AT TIME ZONE 'America/New_York')::date, pg.game_date, g.game_date) AS game_date,
       COALESCE(pg.pts, lpg.pts)::INTEGER AS points,
-      g.status
+      g.status,
+      COALESCE(o.abbreviation, CASE WHEN g.home_team_id = cp.team_id THEN g.away_team_name ELSE g.home_team_name END) AS opponent_abbr
     FROM chosen c
     LEFT JOIN player_games pg
       ON pg.player_id = c.player_id
@@ -901,6 +906,8 @@ LANGUAGE sql AS $$
       ON lpg.player_id = c.player_id
      AND lpg.game_id = c.chosen_game_id
     LEFT JOIN games g ON g.game_id = c.chosen_game_id
+    LEFT JOIN players cp ON cp.player_id = c.player_id
+    LEFT JOIN teams o ON o.team_id = CASE WHEN g.home_team_id = cp.team_id THEN g.away_team_id ELSE g.home_team_id END
   )
   SELECT
     s.slot,
@@ -912,7 +919,9 @@ LANGUAGE sql AS $$
     cg.game_datetime,
     cg.game_date,
     cg.points,
-    cg.status
+    cg.status,
+    p.headshot,
+    cg.opponent_abbr
   FROM slots s
   LEFT JOIN players p ON p.player_id = s.player_id
   LEFT JOIN teams t ON t.team_id = p.team_id
