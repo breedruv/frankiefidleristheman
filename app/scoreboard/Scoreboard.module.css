@@ -41,3 +41,23 @@
 .divider { padding: .3rem; background: #1b3748; color: var(--muted); font-size: .65rem; font-weight: 800; letter-spacing: .1em; text-align: center; text-transform: uppercase; }
 
 .notice { margin: 0; padding: 1rem; color: var(--muted); }
+
+/* Computers: two matchups across with every player showing. Browsers without
+   ::details-content keep the closed cards, which still open on click. */
+@media (min-width: 1000px) {
+  .board { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; max-width: 1400px; }
+  .heading, .picker, .notice { grid-column: 1 / -1; }
+  .picker { max-width: 26rem; }
+
+  @supports selector(details::details-content) {
+    .matchup::details-content { content-visibility: visible; }
+    .summary { cursor: default; pointer-events: none; padding-block: .5rem; }
+    .chevron { visibility: hidden; }
+  }
+
+  /* Two lines per player so all four matchups stay compact. The tip time stays whole; long opponent names shorten. */
+  .row { padding-block: .35rem; }
+  .player { grid-template-columns: minmax(0, max-content) auto 1fr auto; grid-template-areas: "name name name points" "matchup status . points"; }
+  .right { grid-template-columns: auto 1fr auto minmax(0, max-content); grid-template-areas: "points name name name" "points . status matchup"; }
+  .statusLine { white-space: nowrap; }
+}

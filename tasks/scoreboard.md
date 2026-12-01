@@ -1,6 +1,7 @@
 # Plan: Phone-first league scoreboard
 
-Status: phase 1 built 2026-11-30, waiting for merge and review. Andrew approved it without a plan check.
+Status: phase 1 merged and pushed 2026-11-30; computer layout built, waiting for approval to merge. Review still open.
+Andrew approved building without a plan check.
 Builder: Claude. Reviewer: Codex.
 
 ## Phase 1 result
@@ -10,6 +11,11 @@ Builder: Claude. Reviewer: Codex.
 - `fantasy_lineup_details` now returns `is_home` and `played` (applied to the database).
 - Checked at 360px and 390px, signed in and signed out; sample data used for final scores.
 - Not yet checked: a real live game, and whether an open matchup stays open through a live refresh.
+
+## Computer layout (2026-11-30)
+- Andrew liked the phone layout but not the single column on computers, and chose all four matchups open in a 2x2 grid.
+- CSS only (`Scoreboard.module.css`), using `::details-content`; browsers without it show closed cards that open on click.
+- Checked in Chrome at 1100px and 1366px; phone layout unchanged at 390px.
 
 ## Goal
 A league member can read every score on a phone, then open any matchup to see who has scored, who is left and whom each player is playing.
