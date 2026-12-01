@@ -1,7 +1,15 @@
 # Plan: Phone-first league scoreboard
 
-Status: draft, waiting for Andrew's approval
-Builder: Claude (proposed). Reviewer: Codex.
+Status: phase 1 built 2026-11-30, waiting for merge and review. Andrew approved it without a plan check.
+Builder: Claude. Reviewer: Codex.
+
+## Phase 1 result
+- Matchups start closed; opening one shows mirrored players with opponent, tip time or status, and points.
+- Starter average (confirmed rule) is on each closed card. Live clock text now reads as live; it previously showed as upcoming.
+- Headshots were dropped to fit phones. Long opponent names are cut off with an ellipsis.
+- `fantasy_lineup_details` now returns `is_home` and `played` (applied to the database).
+- Checked at 360px and 390px, signed in and signed out; sample data used for final scores.
+- Not yet checked: a real live game, and whether an open matchup stays open through a live refresh.
 
 ## Goal
 A league member can read every score on a phone, then open any matchup to see who has scored, who is left and whom each player is playing.
@@ -68,9 +76,9 @@ Numbers are made up. Matchups start closed so all four fit on one screen.
 - Totals exclude T1 and T2; the average matches the confirmed rule.
 - `npm test`, `npm run test:py` and `npm run build` pass.
 
-## Open questions
-1. Matchups closed until tapped (proposed), or all open?
-2. Should phase 1 ship alone for the first lineup games on Dec. 1?
+## Answers (2026-11-30)
+1. Matchups start closed.
+2. Ship phase 1 for the start of the season.
 
 ## Review findings
 (Codex adds findings here.)

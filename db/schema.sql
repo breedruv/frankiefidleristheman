@@ -852,7 +852,9 @@ RETURNS TABLE (
   points INTEGER,
   status TEXT,
   headshot TEXT,
-  opponent_abbr TEXT
+  opponent_abbr TEXT,
+  is_home BOOLEAN,
+  played BOOLEAN
 )
 LANGUAGE sql AS $$
   WITH week_range AS (
@@ -897,7 +899,11 @@ LANGUAGE sql AS $$
       COALESCE((g.game_datetime AT TIME ZONE 'America/New_York')::date, pg.game_date, g.game_date) AS game_date,
       COALESCE(pg.pts, lpg.pts)::INTEGER AS points,
       g.status,
-      COALESCE(o.abbreviation, CASE WHEN g.home_team_id = cp.team_id THEN g.away_team_name ELSE g.home_team_name END) AS opponent_abbr
+      COALESCE(o.abbreviation, CASE WHEN g.home_team_id = cp.team_id THEN g.away_team_name ELSE g.home_team_name END) AS opponent_abbr,
+      g.home_team_id = cp.team_id AS is_home,
+      COALESCE(pg.minutes, lpg.minutes, 0) > 0
+        OR COALESCE(pg.pts, lpg.pts, 0) + COALESCE(pg.fga, lpg.fga, 0) + COALESCE(pg.fta, lpg.fta, 0)
+         + COALESCE(pg.reb, lpg.reb, 0) + COALESCE(pg.ast, lpg.ast, 0) + COALESCE(pg.pf, lpg.pf, 0) > 0 AS played
     FROM chosen c
     LEFT JOIN player_games pg
       ON pg.player_id = c.player_id
@@ -921,7 +927,9 @@ LANGUAGE sql AS $$
     cg.points,
     cg.status,
     p.headshot,
-    cg.opponent_abbr
+    cg.opponent_abbr,
+    cg.is_home,
+    cg.played
   FROM slots s
   LEFT JOIN players p ON p.player_id = s.player_id
   LEFT JOIN teams t ON t.team_id = p.team_id
