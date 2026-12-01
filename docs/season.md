@@ -16,6 +16,10 @@ Dashboard, matchup and lineup decisions. Scoring, lock time and calendar rules a
 
 ## Scoreboard
 - Without a chosen phase or week, the scoreboard opens the current (or next) scoring window.
+- Design for phones first (confirmed 2026-11-30).
+- Design it for the whole league, not around A/S.
+- Show the college team each player is playing.
+- Starter average divides by starters who have played in the scoring window, not always five.
 
 ## Matchup selection
 - Current Matchup selection: choose the active scoring window in Eastern time; otherwise select the next upcoming one, or allow advancing to the next matchup once the current game is complete. During overlap, prioritize the Christmas Tournament while A/S remains alive (fewer than two tournament losses); otherwise prioritize Regular Season. Provide a Christmas/Regular toggle during overlap.
