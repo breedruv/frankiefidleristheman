@@ -1,6 +1,6 @@
 # Plan: Phone-first league scoreboard
 
-Status: phase 1 merged and pushed 2026-11-30; computer layout built, waiting for approval to merge. Review still open.
+Status: phase 1 and the computer layout merged and pushed 2026-11-30. Phases 2 and 3 and review still open.
 Andrew approved building without a plan check.
 Builder: Claude. Reviewer: Codex.
 
