@@ -1,10 +1,10 @@
 # Plan: Lineup spreadsheet importer
 
-Status: built 2026-11-30, waiting for review and merge. Andrew approved building without a plan check.
+Status: built, merged and pushed 2026-11-30; review still open. Andrew approved building without a plan check.
 Builder: Claude. Reviewer: Codex.
 
 ## Result
-- `python/import_lineups.py` and `tests/test_import_lineups.py`; Round 1 lineups saved (54 names matched, `Dulijovic` -> Asim Djulovic and `Kharchakov` -> Ivan Kharchenkov chosen by Claude).
+- `python/import_lineups.py` and `tests/test_import_lineups.py`; Round 1 lineups saved (54 names matched, `Dulijovic` -> Asim Djulovic and `Kharchakov` -> Ivan Kharchenkov, confirmed by Andrew).
 - Default-game rule added as `fantasy_default_game` and applied to the database; it matched all 140 drafted players who played Nov. 9-15, including 2 who sat out their first game.
 - Round 1 and regular-season Weeks 1-14 matchups loaded from Admin weeks.
 - Scoreboard opens the current window and shows opponents and headshots.
