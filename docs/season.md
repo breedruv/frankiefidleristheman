@@ -19,6 +19,7 @@ Dashboard, matchup and lineup decisions. Scoring, lock time and calendar rules a
 - Design for phones first (confirmed 2026-11-30).
 - Design it for the whole league, not around A/S.
 - Show the college team each player is playing.
+- Show colleges by their ESPN abbreviation (confirmed 2026-11-30).
 - Starter average divides by starters who have played in the scoring window, not always five.
 - Phones: matchups start closed and open on tap.
 - Computers (1000px and wider): two matchups across with every player showing (confirmed 2026-11-30).

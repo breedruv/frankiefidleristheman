@@ -142,6 +142,14 @@ Names it cannot match are asked about in the terminal (or passed with `--pick` a
 `pip install -r python/requirements.txt` and the week's matchups from the Admin weeks page. Do not copy the
 workbook into this project.
 
+## College abbreviations
+
+The roster sync stores full team details only for pool teams. Fill abbreviations for every scheduled opponent
+(re-run after new opponents are added; add `--apply` to write):
+```bash
+python python/fill_team_names.py --season 2027
+```
+
 ## CBS and Yahoo rosters
 
 `python python/source_rosters.py` fetches CBS Sports and Yahoo Sports rosters for every `AVAILABLE_TEAMS` school and writes
