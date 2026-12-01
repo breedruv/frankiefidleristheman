@@ -50,6 +50,7 @@ The task file is the handoff; do not rely on the other tool's chat history. Only
 
 ## League rules
 - Fantasy teams: AS, BJ, SL, MB, John B, DD, Len, Brandon. That is also the 2026 snake order and team numbers 1-8; generate matchup schedules from this configured order.
+- Team numbers are drawn randomly each year. For 2026, `fantasy_team_id` equals the team number. Identify teams by code in imports.
 - Andrew and Sam's team is `AS` (shown as `A/S` in the historical draft CSV). Identify it by team code, not draft-board column.
 - No free agents after draft night. The season's player pool is the 144 drafted players (8 x 18); players move only by trade.
 - Saved `draft_selections` are the initial roster source of truth: the receiving `team_code` owns the player, including block recipients. Roster reads layer trades over selections; `fantasy_rosters` is only for explicit overrides.
@@ -95,8 +96,7 @@ PPG (with a toggle to include or exclude `MIN = 0` games), MPG, FGM, FGA, 3PM, 3
 - Ask before introducing paid services.
 
 ## Still to build
-- **Team IDs:** change `fantasy_team_id` to match the 2026 draft numbers before matchups or lineups are saved (`tasks/team-ids.md`).
-- **Lineup importer** for the league's `.xls` workbook, one of the first tasks (`tasks/lineup-importer.md`).
+- **Lineup importer** for the league's `.xls` workbook, as a script run on Andrew's PC; one of the first tasks (`tasks/lineup-importer.md`).
 - **Matchup winners:** `lib/matchupDecision.mjs` is tested but nothing in the app calls it. Wire it to results, advancement and manual override.
 - **Lineup lock:** the Matchup page locks each player 1 hour before tip-off; change it to the 1:00 PM rule above, keeping admin updates after the lock.
 - **Next project:** Jeff Crose Memorial Christmas Tournament page and Regular Season page with results and standings.
@@ -104,4 +104,5 @@ PPG (with a toggle to include or exclude `MIN = 0` games), MPG, FGM, FGA, 3PM, 3
 - Confirm Supabase Auth URLs match the production address (`docs/draft-workspace.md` still lists the old one).
 
 ### Off-season
+- Before the next draft, decide how yearly team numbers work without changing past results (`tasks/team-ids.md`).
 - Rebuild the draft experience to be more robust and let other teams sign in and submit picks, including an automatic draft-start snapshot (`docs/draft.md`). Until then only Andrew and Sam enter picks.

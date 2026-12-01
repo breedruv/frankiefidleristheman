@@ -1,0 +1,22 @@
+{
+  "fantasy_teams": [
+    { "fantasy_team_id": 1, "name": "MB", "short_code": "MB", "logo_url": null },
+    { "fantasy_team_id": 2, "name": "AS", "short_code": "AS", "logo_url": null },
+    { "fantasy_team_id": 3, "name": "SL", "short_code": "SL", "logo_url": null },
+    { "fantasy_team_id": 4, "name": "DD", "short_code": "DD", "logo_url": null },
+    { "fantasy_team_id": 5, "name": "Len", "short_code": "Len", "logo_url": null },
+    { "fantasy_team_id": 6, "name": "Brandon", "short_code": "Brandon", "logo_url": null },
+    { "fantasy_team_id": 7, "name": "John B", "short_code": "John B", "logo_url": null },
+    { "fantasy_team_id": 8, "name": "BJ", "short_code": "BJ", "logo_url": null }
+  ],
+  "fantasy_team_seasons": [
+    { "season": 2026, "fantasy_team_id": 1, "draft_order": 4 },
+    { "season": 2026, "fantasy_team_id": 2, "draft_order": 1 },
+    { "season": 2026, "fantasy_team_id": 3, "draft_order": 3 },
+    { "season": 2026, "fantasy_team_id": 4, "draft_order": 6 },
+    { "season": 2026, "fantasy_team_id": 5, "draft_order": 7 },
+    { "season": 2026, "fantasy_team_id": 6, "draft_order": 8 },
+    { "season": 2026, "fantasy_team_id": 7, "draft_order": 5 },
+    { "season": 2026, "fantasy_team_id": 8, "draft_order": 2 }
+  ]
+}

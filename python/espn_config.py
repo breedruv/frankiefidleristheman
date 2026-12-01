@@ -104,13 +104,15 @@ DEFAULT_SLEEP_SECONDS = 0.25
 
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
 
+# Team ids are the 2026 draft numbers. They are drawn randomly each year; renumbering
+# after rows reference these ids requires remapping them (see tasks/team-ids.md).
 FANTASY_TEAMS = [
-    {"id": 1, "name": "MB", "short_code": "MB"},
-    {"id": 2, "name": "AS", "short_code": "AS"},
+    {"id": 1, "name": "AS", "short_code": "AS"},
+    {"id": 2, "name": "BJ", "short_code": "BJ"},
     {"id": 3, "name": "SL", "short_code": "SL"},
-    {"id": 4, "name": "DD", "short_code": "DD"},
-    {"id": 5, "name": "Len", "short_code": "Len"},
-    {"id": 6, "name": "Brandon", "short_code": "Brandon"},
-    {"id": 7, "name": "John B", "short_code": "John B"},
-    {"id": 8, "name": "BJ", "short_code": "BJ"},
+    {"id": 4, "name": "MB", "short_code": "MB"},
+    {"id": 5, "name": "John B", "short_code": "John B"},
+    {"id": 6, "name": "DD", "short_code": "DD"},
+    {"id": 7, "name": "Len", "short_code": "Len"},
+    {"id": 8, "name": "Brandon", "short_code": "Brandon"},
 ]

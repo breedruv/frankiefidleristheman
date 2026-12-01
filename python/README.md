@@ -124,7 +124,7 @@ python python/espn_ingest.py all --season 2026
 
 Seed fantasy teams:
 ```bash
-python python/espn_ingest.py seed-fantasy --season 2026 --draft-order "MB=1,AS=2,SL=3,DD=4,Len=5,Brandon=6,John B=7,BJ=8"
+python python/espn_ingest.py seed-fantasy --use-supabase --season 2026 --draft-order "AS=1,BJ=2,SL=3,MB=4,John B=5,DD=6,Len=7,Brandon=8"
 ```
 
 Optional flags:
