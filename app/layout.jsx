@@ -55,7 +55,7 @@ export default async function RootLayout({ children }) {
           <main>{children}</main>
           <footer className="site-footer">
             <span>Data refresh: matchups every 5 minutes, game stats daily.</span>
-            <span>{publicView ? "Public scoreboard and draft board · Research reserved for Andrew and Sam." : "Andrew and Sam’s fantasy basketball workspace."}</span>
+            <span>{publicView ? "Public scoreboard and draft board" : "Andrew and Sam’s fantasy basketball workspace."}</span>
           </footer>
         </div>
       </body>
