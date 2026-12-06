@@ -69,7 +69,9 @@ function tablesFixture() {
     fantasy_weeks: [window],
     fantasy_teams: Array.from({ length: 8 }, (_, i) => ({ fantasy_team_id: i + 1, short_code: ['AS', 'BJ', 'SL', 'MB', 'John B', 'DD', 'Len', 'Brandon'][i], name: `Team ${i + 1}` })),
     draft_selections: SLOTS.map((s, i) => ({ season: 2026, pick_number: i + 1, player_id: i + 1, team_code: 'A/S', player_name: `Player ${i + 1}`, drafted_position: s.letter })),
-    players: SLOTS.map((s, i) => ({ player_id: i + 1, team_id: 10, position: s.letter, height: 78 })),
+    // Profile and height disagree with the drafted position on purpose: only the drafted position counts.
+    players: SLOTS.map((s, i) => ({ player_id: i + 1, team_id: 10, position: i === 1 ? 'G' : s.letter, height: i === 1 ? 84 : 78 })),
+    player_source_listings: [{ player_id: 2, season: 2027, position: 'C', height_in: 86 }],
     teams: [{ team_id: 10, abbreviation: 'TEST' }],
     fantasy_lineups: [{ ...window, fantasy_team_id: 1, created_at: version, ...Object.fromEntries(SLOTS.flatMap((s, i) => [[`${s.column}_id`, i + 1], [`${s.column}_game_id`, null]])) }],
     games: [

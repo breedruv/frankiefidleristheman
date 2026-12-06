@@ -8,7 +8,7 @@ import { buildGrid, toHtml, toTsv } from "../../lib/lineupGrid.mjs";
 import styles from "./commissioner.module.css";
 
 const norm = (text) => text.toLowerCase().replace(/[^a-z0-9 ]/g, "");
-const MAX_SHOWN = 20; // a roster is about 18, so nothing eligible is ever hidden
+const MAX_SHOWN = 40; // far above a roster (18 plus trades); the list scrolls
 
 const toEntries = (team) => team.slots.map((s) => ({ slot: s.slot, playerId: s.playerId, gm: s.gm ?? "", confirmStale: false }));
 
@@ -112,7 +112,7 @@ function TeamCard({ team, window, locked, onSaved, onLocked }) {
         const entry = entries[i];
         const shownPlayer = locked ? byId.get(slot.playerId) : byId.get(entry.playerId);
         const taken = new Set(entries.filter((_, j) => j !== i).map((e) => e.playerId).filter(Boolean));
-        const mismatch = shownPlayer && def.letter && shownPlayer.letters.length && !shownPlayer.letters.includes(def.letter);
+        const mismatch = shownPlayer && def.letter && !shownPlayer.letters.includes(def.letter);
         const stale = slot.staleGame && !entry.confirmStale;
         return (
           <div className={styles.row} key={def.slot}>
@@ -126,7 +126,7 @@ function TeamCard({ team, window, locked, onSaved, onLocked }) {
                 onAdvance={() => refs.current[i + 1]?.focus()} />
             )}
             <span className={styles.college}>{shownPlayer?.college ?? ""}</span>
-            {mismatch ? <span className={styles.warn} title={`Listed ${shownPlayer.letters.join("/")}`}>!</span> : null}
+            {mismatch ? <span className={styles.warn} title={shownPlayer.letters.length ? `Drafted at ${shownPlayer.letters[0]}, not ${def.letter}` : "No drafted position on file"}>!</span> : null}
             {stale ? (
               <span className={styles.stale}>
                 Saved game left the schedule{" "}
@@ -211,6 +211,7 @@ export default function CommissionerClient({ data, weeks, viewer }) {
         {missing.length ? <span className={styles.note}>Not saved yet: {missing.join(", ")}</span> : null}
         {status ? <span role="status">{status}</span> : null}
       </div>
+      {data.ignoredMoves?.length ? <p className={styles.error} role="alert">{data.ignoredMoves.length} roster move(s) name a player who was never drafted and were ignored (move ids {data.ignoredMoves.map((m) => m.id).join(", ")}). Check fantasy_roster_moves.</p> : null}
       {copyText ? <textarea className={styles.fallback} readOnly value={copyText} onFocus={(e) => e.target.select()} rows={8} /> : null}
       {/* Opponents sit side by side in the order [A, B, C, D...], so the 2-column view reads one matchup per row. */}
       {groups.length ? <div className={styles.grid}>{groups.flat().map(card)}</div> : null}

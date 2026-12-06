@@ -12,7 +12,8 @@ CREATE TABLE IF NOT EXISTS fantasy_window_locks (
 ALTER TABLE fantasy_window_locks ENABLE ROW LEVEL SECURITY;  -- no policies: service role only
 
 -- Earliest known tip-off among every player in the window's SAVED lineups. A slot with a chosen game
--- uses that game; a blank slot uses the earliest known tip of the player's college team inside the
+-- uses that game (only if it is inside the window, as the page does: otherwise it is a stale pick that
+-- the commissioner must fix, not a lock trigger); a blank slot uses the earliest known tip of the player's college team inside the
 -- window (Eastern days). Postponed/cancelled games and games with no tip time are ignored.
 CREATE OR REPLACE FUNCTION commissioner_window_cutoff(p_season INTEGER, p_season_type TEXT, p_week INTEGER)
 RETURNS TIMESTAMPTZ LANGUAGE sql STABLE SET search_path = public AS $$
@@ -28,8 +29,12 @@ RETURNS TIMESTAMPTZ LANGUAGE sql STABLE SET search_path = public AS $$
     WHERE l.season = p_season AND l.season_type = p_season_type AND l.week = p_week AND s.player_id IS NOT NULL
   ), tips AS (
     SELECT g.game_datetime AS tip
-    FROM slots s JOIN games g ON g.game_id = s.game_id
-    WHERE s.game_id IS NOT NULL AND g.game_datetime IS NOT NULL AND COALESCE(g.status, '') !~* 'postpone|cancel'
+    FROM slots s
+    JOIN w ON TRUE
+    JOIN games g ON g.game_id = s.game_id
+    WHERE s.game_id IS NOT NULL AND NOT COALESCE(g.is_exhibition, FALSE) AND g.game_datetime IS NOT NULL
+      AND COALESCE(g.status, '') !~* 'postpone|cancel'
+      AND (g.game_datetime AT TIME ZONE 'America/New_York')::DATE BETWEEN w.start_date AND w.end_date
     UNION ALL
     SELECT g.game_datetime
     FROM slots s
@@ -74,9 +79,29 @@ BEGIN
   RETURN FALSE;
 END $$;
 
+-- Records every due automatic lock (all windows that have saved lineups). Run on a schedule so a lock
+-- is stored when its first tip-off passes, even if nobody opens the page and a later correction
+-- would otherwise erase the evidence. Returns how many locks it created.
+CREATE OR REPLACE FUNCTION commissioner_sync_all_locks()
+RETURNS INTEGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  w RECORD;
+  created INTEGER := 0;
+  was_locked BOOLEAN;
+BEGIN
+  FOR w IN SELECT DISTINCT season, season_type, week FROM fantasy_lineups LOOP
+    was_locked := EXISTS (SELECT 1 FROM fantasy_window_locks l WHERE l.season = w.season AND l.season_type = w.season_type AND l.week = w.week);
+    IF NOT was_locked AND commissioner_sync_lock(w.season, w.season_type, w.week) THEN
+      created := created + 1;
+    END IF;
+  END LOOP;
+  RETURN created;
+END $$;
+
 -- Saves one team's lineup unless the window is locked, serialized per window with the functions
--- above. The lock decision uses saved lineups only, under the window lock and the real clock; a
--- rejected save never creates a lock. p_expected_version is the created_at the form was loaded
+-- above. The lock decision uses saved lineups only, under the window lock and the real clock. Values
+-- in the submitted lineup never create a lock, but a due lock from already-saved lineups is recorded
+-- even when the save itself is then refused (locked results are not rolled back). p_expected_version is the created_at the form was loaded
 -- with (NULL = no lineup saved yet); a mismatch is a conflict.
 DROP FUNCTION IF EXISTS commissioner_save_lineup(INTEGER, TEXT, INTEGER, INTEGER, JSONB, TEXT, TIMESTAMPTZ);
 CREATE OR REPLACE FUNCTION commissioner_save_lineup(
@@ -126,8 +151,15 @@ END $$;
 REVOKE ALL ON FUNCTION commissioner_window_cutoff(INTEGER, TEXT, INTEGER) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION commissioner_lock_window(INTEGER, TEXT, INTEGER, TEXT) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION commissioner_sync_lock(INTEGER, TEXT, INTEGER) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION commissioner_sync_all_locks() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION commissioner_save_lineup(INTEGER, TEXT, INTEGER, INTEGER, JSONB, TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION commissioner_window_cutoff(INTEGER, TEXT, INTEGER) TO service_role;
 GRANT EXECUTE ON FUNCTION commissioner_lock_window(INTEGER, TEXT, INTEGER, TEXT) TO service_role;
 GRANT EXECUTE ON FUNCTION commissioner_sync_lock(INTEGER, TEXT, INTEGER) TO service_role;
+GRANT EXECUTE ON FUNCTION commissioner_sync_all_locks() TO service_role;
 GRANT EXECUTE ON FUNCTION commissioner_save_lineup(INTEGER, TEXT, INTEGER, INTEGER, JSONB, TEXT) TO service_role;
+
+-- OPTIONAL but recommended: record due locks every 5 minutes without anyone opening the page.
+-- First enable the extension (Supabase dashboard > Database > Extensions > pg_cron), then run:
+--   SELECT cron.schedule('commissioner-sync-locks', '*/5 * * * *', 'SELECT commissioner_sync_all_locks()');
+-- To remove it later:  SELECT cron.unschedule('commissioner-sync-locks');

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { commissionerConfig, issueToken, pinMatches, verifyToken } from '../lib/commissionerToken.mjs';
-import { effectiveOwners } from '../lib/effectiveRoster.mjs';
+import { effectiveOwners, offPoolMoves } from '../lib/effectiveRoster.mjs';
 import { easternDay, gmForGame, gamesInWindow, draftedLetters, parseGm, resolveGame, validateLineup } from '../lib/lineupRules.mjs';
 import { firstTipOff, lockState } from '../lib/windowLock.mjs';
 import { buildGrid, toHtml, toTsv } from '../lib/lineupGrid.mjs';
@@ -205,4 +205,10 @@ test('an untimed first game does not hide a later known tip; suspended games sti
   assert.equal(firstTipOff([lineup], college, [g(1, '2026-12-01T00:00:00Z', 'Suspended'), g(2, '2026-12-02T00:00:00Z')]), '2026-12-01T00:00:00.000Z');
   assert.equal(firstTipOff([{ center_id: 1, center_game_id: 1 }], college, [g(1, '2026-12-01T00:00:00Z', 'Suspended')]), '2026-12-01T00:00:00.000Z');
   assert.equal(firstTipOff([{ center_id: 1, center_game_id: 1 }], college, [g(1, '2026-12-01T00:00:00Z', 'Canceled')]), null);
+});
+
+test('off-pool moves are reported, never applied', () => {
+  const picks = [{ player_id: 10, team_code: 'AS' }];
+  const moves = [{ id: 1, player_id: 10, to_team_id: 2, move_date: null }, { id: 2, player_id: 77, to_team_id: 2, move_date: null }];
+  assert.deepEqual(offPoolMoves(picks, moves).map((m) => m.id), [2]);
 });
