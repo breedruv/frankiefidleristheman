@@ -19,6 +19,9 @@
 .team strong { display: block; overflow: hidden; font-size: 1.05rem; text-overflow: ellipsis; white-space: nowrap; }
 .team small { display: block; color: var(--muted); font-size: .72rem; }
 .team:last-of-type { text-align: right; }
+.liveDot { display: inline-block; width: .55rem; height: .55rem; margin-right: .35rem; border-radius: 50%; background: #e5484d; vertical-align: .08em; animation: livePulse 1.4s ease-in-out infinite; }
+@keyframes livePulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .liveDot { animation: none; } }
 .score { min-width: 2.2ch; font-size: 1.9rem; font-weight: 800; font-variant-numeric: tabular-nums; text-align: center; }
 .leading { color: var(--accent-2); }
 .chevron { color: var(--muted); font-size: .8rem; transition: transform .15s ease; }

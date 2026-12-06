@@ -7,7 +7,7 @@ import {
 import AutoSubmitSelect from "../components/AutoSubmitSelect";
 import LiveRefresh from "../components/LiveRefresh";
 import { sampleScoreboard } from "../../lib/sampleScoreboard.mjs";
-import { formatSlot, starterSummary } from "../../lib/scoreboardFocus.mjs";
+import { formatSlot, liveGameCount, starterSummary } from "../../lib/scoreboardFocus.mjs";
 import { chooseCurrentMatchup } from "../../lib/currentMatchup.mjs";
 import { DRAFT_SEASON } from "../../lib/draftRules.mjs";
 import styles from "./Scoreboard.module.css";
@@ -66,6 +66,7 @@ export default async function ScoreboardPage({ searchParams }) {
     ])
   ));
   const openGame = Number(params?.game);
+  const liveGames = liveGameCount([...lineups.values()]);
 
   const roundOptions = weeks.map((week) => ({
     value: `${week.season_type}:${week.week}`,
@@ -87,7 +88,7 @@ export default async function ScoreboardPage({ searchParams }) {
       <section className={styles.board}>
         <div className={styles.heading}>
           <h2>Scoreboard</h2>
-          <LiveRefresh />
+          <LiveRefresh liveCount={liveGames} />
         </div>
         {selectedWeek && (
           <AutoSubmitSelect
@@ -106,18 +107,27 @@ export default async function ScoreboardPage({ searchParams }) {
             return { name: teamName.get(teamId) ?? `Team ${teamId}`, bySlot: new Map(rows.map((row) => [row.slot, row])), ...starterSummary(rows) };
           });
           const [a, b] = sides;
-          const average = (side) => (side.average === null ? "— avg" : `${side.average.toFixed(1)} avg`);
+          const average = (side) => `${side.average === null ? "—" : side.average.toFixed(1)} avg · ${side.left} left`;
+          const teamLabel = (side) => (
+            <span className={styles.team}>
+              <strong>
+                {side.live && <span className={styles.liveDot} role="img" aria-label="Has a player live" title="Live" />}
+                {side.name}
+              </strong>
+              <small>{average(side)}</small>
+            </span>
+          );
           const score = (side, other) => (
             <span className={`${styles.score} ${side.total > other.total ? styles.leading : ""}`}>{side.total}</span>
           );
           return (
             <details className={styles.matchup} key={`${seasonType}-${weekNumber}-${left}-${right}`} open={openGame === index + 1 || undefined}>
               <summary className={styles.summary}>
-                <span className={styles.team}><strong>{a.name}</strong><small>{average(a)}</small></span>
+                {teamLabel(a)}
                 {score(a, b)}
                 <span className={styles.chevron} aria-hidden="true">▼</span>
                 {score(b, a)}
-                <span className={styles.team}><strong>{b.name}</strong><small>{average(b)}</small></span>
+                {teamLabel(b)}
               </summary>
               <ul className={styles.rows}>
                 {SLOTS.flatMap((slotName) => {

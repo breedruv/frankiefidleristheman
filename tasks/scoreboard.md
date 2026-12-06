@@ -17,6 +17,12 @@ Builder: Claude. Reviewer: Codex.
 - CSS only (`Scoreboard.module.css`), using `::details-content`; browsers without it show closed cards that open on click.
 - Checked in Chrome at 1100px and 1366px; phone layout unchanged at 390px.
 
+## Left to play and live icon (2026-12-05)
+- Each closed card shows `N left` under the average: starters (not T1/T2) whose game is upcoming or live.
+- A pulsing dot sits beside a team code when any of its seven lineup players is in a live game.
+- The "N live" label on the scoreboard counts distinct live games among the lineup players shown, not every live game the collector sees.
+- Open: a starter who is live counts as left; the dot also lights for a live T1/T2. Checked in the sample view at 360px; not yet on a real live game.
+
 ## Goal
 A league member can read every score on a phone, then open any matchup to see who has scored, who is left and whom each player is playing.
 
@@ -87,4 +93,36 @@ Numbers are made up. Matchups start closed so all four fit on one screen.
 2. Ship phase 1 for the start of the season.
 
 ## Review findings
-(Codex adds findings here.)
+
+### Codex review — 2026-12-01
+
+Reviewed `main` at `aa19885b0423f002583c94d7db481539bd1084c6`, comparing `9924f4b2..aa19885b` (phase 1, desktop layout and opponent abbreviations). The changed scoreboard source and tests match that ref. Unrelated local edits were present and left untouched.
+
+What this change does: replaces the wide scoreboard with compact matchup cards that open on phones, and shows four expanded matchups in a desktop grid. Each player has opponent, game status/time and points; card totals use starters only and averages count starters marked as having played.
+
+#### Must fix
+
+1. **P2 — A failed lineup-details read becomes a false zero score.** `app/scoreboard/page.jsx:62-67,104-111`; `lib/queries.js:626-637`; `lib/scoreboardFocus.mjs:43-47`.
+   - **What this is:** The cards now calculate their totals exclusively from `fantasy_lineup_details`; previously the score came from the separate `fantasy_lineup_scores` query.
+   - **Problem:** The details reader returns `[]` on a Supabase RPC error. For a team with saved scoring results, a transient failure therefore renders `0` and can highlight its opponent as leading. This is indistinguishable from a genuinely empty lineup. An in-memory probe of the actual reader with a simulated RPC error confirmed the zero result without contacting the database.
+   - **Fix:** Preserve the difference between a failed read and a successful empty result, and show an unavailable/retry state instead of a numeric score on failure. Keeping the independent scores query is another option, but its failures also need an explicit unavailable state. Add a regression case for a failed details read when the team has scored.
+   - **If we skip it:** A data-loading failure can publish an incorrect league score.
+
+#### Should fix
+
+2. **P2 — The average test does not catch counting starters who have not played.** `tests/scoreboardFocus.test.mjs:38-47`; `lib/scoreboardFocus.mjs:46`.
+   - **What this is:** The new participation count controls the confirmed starter-average rule.
+   - **Problem:** The fixture has two played starters and two unplayed starters. Replacing `row.played` with `!row.played` in memory still passed all six scoreboard tests: either count is two. The test therefore cannot reject the opposite of the required rule. This is a gap in the new tests, not a claim that the current implementation uses the wrong predicate.
+   - **Fix:** Add an unequal-count fixture, such as one played starter scoring 20 and four unplayed starters, expecting an average of 20. Also cover a starter who played but scored zero, so points alone cannot determine participation.
+   - **If we skip it:** A scoring-average regression can pass the current test suite.
+
+#### Scope and verification
+
+- Phase 1 source review: all seven slots render opponent, status/time and separate points; starter totals exclude T1/T2. The SQL participation flag matches the existing default-game participation rule. The public scoreboard adds no private links or private product name.
+- Phase 2 remains open for the eight-team weekly ranking, starters left and tied-matchup emphasis. Phase 3's lineup-only live-game count remains open. These are planned follow-ups, not regressions attributed to the shipped phase 1 work.
+- `npm test`: **74 passed**. `npm run test:py`: **36 passed**. `npm run build`: **passed**.
+- The mutation check used in-memory copies only; no source or test files were modified. The simulated RPC failure used a stub, with no network or database access.
+- **Not checked:** browser connection unavailable (browser discovery returned no available browser), so no independent phone/desktop layout, signed-in/out visual, real-live-game or open-card-through-refresh verification. The existing sample still contains final/no-game states rather than live/upcoming examples. SQL was inspected but not executed against a database.
+- Only this task file was edited for the review. No application code, imports, migrations or stored data were changed.
+
+**Verdict:** Fix finding 1 and strengthen the average test in finding 2; retain phases 2 and 3 as open work. Visual and live-refresh acceptance checks still need browser verification.

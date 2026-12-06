@@ -7,7 +7,9 @@ const formatTime = (value) => (value ? new Date(value).toLocaleTimeString([], { 
 
 // Polls the read-only /api/live-stats while the tab is visible and re-renders the server page when the
 // scheduled refresh wrote new live data. ESPN is only contacted by the collector or the failover.
-export default function LiveRefresh() {
+// `liveCount` (optional) replaces the collector's global live-game count, for pages that only care about
+// the games shown on them.
+export default function LiveRefresh({ liveCount }) {
   const router = useRouter();
   const [status, setStatus] = useState(null);
 
@@ -50,7 +52,8 @@ export default function LiveRefresh() {
   }, [router]);
 
   if (!status?.checked_at) return null;
-  const label = status.live_games ? `${status.live_games} live` : "No live games";
+  const live = liveCount ?? status.live_games;
+  const label = live ? `${live} live` : "No live games";
   return (
     <span className="section-subtitle">
       {label} · updated {formatTime(status.checked_at)}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatSlot, gameState, starterSummary } from "../lib/scoreboardFocus.mjs";
+import { formatSlot, gameState, liveGameCount, starterSummary } from "../lib/scoreboardFocus.mjs";
 
 const row = {
   player_id: 1, team_abbr: "TEX", opponent_abbr: "LOU", is_home: true, played: false,
@@ -43,6 +43,43 @@ test("the total is the starting five and the average counts only starters who pl
     { slot: "G1", points: null, played: null },
     { slot: "T1", points: 50, played: true }
   ];
-  assert.deepEqual(starterSummary(rows), { total: 30, played: 2, average: 15 });
+  const summary = starterSummary(rows);
+  assert.deepEqual([summary.total, summary.played, summary.average], [30, 2, 15]);
   assert.equal(starterSummary([]).average, null);
+});
+
+test("the average divides by starters who played, even when only one did or one scored zero", () => {
+  const oneOfFive = ["C", "F1", "F2", "G1", "G2"].map((slot, i) => ({ slot, points: i ? 0 : 20, played: i === 0 }));
+  assert.equal(starterSummary(oneOfFive).average, 20);
+  const playedZero = [{ slot: "C", points: 0, played: true }, { slot: "F1", points: 10, played: true }];
+  assert.equal(starterSummary(playedZero).average, 5);
+});
+
+const slotRow = (slot, status, extra = {}) => ({
+  slot, player_id: 1, team_abbr: "TEX", opponent_abbr: "LOU", game_date: "2026-12-05", status, ...extra
+});
+
+test("left counts starters with an upcoming or live game, not final, no-game or tiebreaker slots", () => {
+  const rows = [
+    slotRow("C", "Final"),
+    slotRow("F1", "12/5 - 9:00 PM EST"),
+    slotRow("F2", "2:52 - 2nd"),
+    slotRow("G1", "TBD", { opponent_abbr: null }),
+    slotRow("G2", "Postponed"),
+    slotRow("T1", "12/5 - 9:00 PM EST")
+  ];
+  assert.equal(starterSummary(rows).left, 2);
+});
+
+test("live is true for a live starter or tiebreaker and false otherwise", () => {
+  assert.equal(starterSummary([slotRow("C", "Final"), slotRow("T1", "Halftime")]).live, true);
+  assert.equal(starterSummary([slotRow("C", "Final"), slotRow("T1", "12/5 - 9:00 PM EST")]).live, false);
+  assert.equal(starterSummary([]).live, false);
+});
+
+test("the live count is distinct games among lineup players only", () => {
+  const a = [slotRow("C", "5:00 - 1st"), slotRow("F1", "Final")];
+  const b = [slotRow("G1", "5:00 - 1st", { team_abbr: "LOU", opponent_abbr: "TEX" }), slotRow("G2", "1:00 - 2nd", { team_abbr: "UK", opponent_abbr: "IU" })];
+  assert.equal(liveGameCount([a, b]), 2);
+  assert.equal(liveGameCount([]), 0);
 });
