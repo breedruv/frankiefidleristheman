@@ -1,37 +1,46 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { leaveCommissioner, lockWindow, saveTeamLineup } from "./actions";
 import { SLOTS } from "../../lib/lineupRules.mjs";
 import { buildGrid, toHtml, toTsv } from "../../lib/lineupGrid.mjs";
 import styles from "./commissioner.module.css";
 
-const slotLabel = (slot) => SLOTS.find((s) => s.slot === slot)?.label ?? slot;
 const norm = (text) => text.toLowerCase().replace(/[^a-z0-9 ]/g, "");
+const MAX_SHOWN = 8;
 
-function PlayerBox({ roster, taken, value, onChange, inputRef, onDone }) {
+const toEntries = (team) => team.slots.map((s) => ({ slot: s.slot, playerId: s.playerId, gm: s.gm ?? "", confirmStale: false }));
+
+function PlayerBox({ roster, taken, value, onChange, inputRef, onAdvance }) {
   const [text, setText] = useState(value ? roster.find((p) => p.playerId === value)?.name ?? "" : "");
   const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
-  const matches = useMemo(() => {
+  const [active, setActive] = useState(-1);
+  // One list drives both what is drawn and what the keys select.
+  const shown = useMemo(() => {
     const wanted = norm(text);
     return roster.filter((p) => !taken.has(p.playerId) && (!wanted || norm(`${p.name} ${p.college}`).includes(wanted)))
-      .sort((a, b) => Number(norm(b.name).startsWith(wanted)) - Number(norm(a.name).startsWith(wanted)));
+      .sort((a, b) => Number(norm(b.name).startsWith(wanted)) - Number(norm(a.name).startsWith(wanted)))
+      .slice(0, MAX_SHOWN);
   }, [roster, taken, text]);
+  const highlighted = shown.length ? Math.min(Math.max(active, 0), shown.length - 1) : -1;
   const choose = (player, advance) => {
     setText(player.name);
     setOpen(false);
     onChange(player.playerId);
-    if (advance) onDone?.();
+    if (advance) onAdvance?.();
   };
   const keyDown = (event) => {
-    if (event.key === "ArrowDown") { event.preventDefault(); setOpen(true); setActive((i) => Math.min(i + 1, matches.length - 1)); }
-    else if (event.key === "ArrowUp") { event.preventDefault(); setActive((i) => Math.max(i - 1, 0)); }
-    else if (event.key === "Escape") setOpen(false);
-    else if ((event.key === "Enter" || event.key === "Tab") && text && !value && matches.length) {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (!open) { setOpen(true); setActive(0); } else setActive(Math.min(highlighted + 1, shown.length - 1));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActive(Math.max(highlighted - 1, 0));
+    } else if (event.key === "Escape") setOpen(false);
+    else if ((event.key === "Enter" || event.key === "Tab") && text && !value && shown.length) {
       if (event.key === "Enter") event.preventDefault();
-      choose(matches[Math.min(active, matches.length - 1)], event.key === "Enter");
+      choose(shown[highlighted], event.key === "Enter");
     } else if (event.key === "Enter") event.preventDefault();
   };
   return (
@@ -40,10 +49,10 @@ function PlayerBox({ roster, taken, value, onChange, inputRef, onDone }) {
         className={value ? styles.picked : ""}
         onChange={(e) => { setText(e.target.value); setOpen(true); setActive(0); if (value) onChange(null); }}
         onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 120)} onKeyDown={keyDown} />
-      {open && !value && matches.length ? (
+      {open && !value && shown.length ? (
         <ul className={styles.list} role="listbox">
-          {matches.slice(0, 8).map((p, i) => (
-            <li key={p.playerId} role="option" aria-selected={i === active} className={i === active ? styles.active : ""}
+          {shown.map((p, i) => (
+            <li key={p.playerId} role="option" aria-selected={i === highlighted} className={i === highlighted ? styles.active : ""}
               onMouseDown={(e) => { e.preventDefault(); choose(p, true); }}>
               {p.name} <span>{p.college}</span>
             </li>
@@ -54,47 +63,77 @@ function PlayerBox({ roster, taken, value, onChange, inputRef, onDone }) {
   );
 }
 
-function TeamCard({ team, window, locked, onSaved }) {
-  const [entries, setEntries] = useState(team.slots.map((s) => ({ slot: s.slot, playerId: s.playerId, gm: s.gm ?? "" })));
+function TeamCard({ team, window, locked, onSaved, onLocked }) {
+  const [entries, setEntries] = useState(() => toEntries(team));
   const [version, setVersion] = useState(team.version);
+  const [dirty, setDirty] = useState(false);
+  const [outdated, setOutdated] = useState(false);
   const [message, setMessage] = useState(null);
   const [pending, start] = useTransition();
   const refs = useRef([]);
   const byId = new Map(team.roster.map((p) => [p.playerId, p]));
-  const set = (index, patch) => setEntries((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+
+  // When the server sends a newer saved version, it replaces the form unless there are unsaved
+  // edits (those are never erased). Our own save updates `version` first, so it never reverts.
+  useEffect(() => {
+    if (team.version === version) { setOutdated(false); return; }
+    if (dirty) { setOutdated(true); return; }
+    setEntries(toEntries(team));
+    setVersion(team.version);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [team.version]);
+
+  const set = (index, patch) => { setDirty(true); setEntries((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row))); };
+  const staleSlots = team.slots.filter((s, i) => s.staleGame && !entries[i].confirmStale);
   const save = () => start(async () => {
     const result = await saveTeamLineup({ seasonType: window.season_type, week: window.week, teamId: team.teamId, version, entries });
     if (result.ok) {
       setVersion(result.version);
+      setDirty(false);
+      setOutdated(false);
       setMessage({ ok: true, text: "Saved" });
-      onSaved(team.teamId, entries.map((e) => ({ gm: e.gm === "" ? "" : String(e.gm), player: byId.get(e.playerId)?.name ?? "", college: byId.get(e.playerId)?.college ?? "" })));
-    } else setMessage({ ok: false, text: result.error });
+      onSaved();
+    } else {
+      setMessage({ ok: false, text: result.error });
+      if (result.locked) onLocked();
+    }
   });
+
   return (
     <section className={styles.card} aria-label={`${team.code} lineup`}>
-      <h3>{team.teamId} {team.code} <small>{team.saved || version ? "saved" : "not entered"}</small></h3>
-      {entries.map((entry, i) => {
+      <h3>{team.teamId} {team.code} <small>{team.saved ? "saved" : "not entered"}{dirty ? " - unsaved changes" : ""}</small></h3>
+      {outdated ? <p className={styles.error} role="alert">This lineup was changed elsewhere. Reload the page to see it; your edits are kept until then.</p> : null}
+      {SLOTS.map((def, i) => {
+        const slot = team.slots[i];
+        const entry = entries[i];
+        const shownPlayer = locked ? byId.get(slot.playerId) : byId.get(entry.playerId);
         const taken = new Set(entries.filter((_, j) => j !== i).map((e) => e.playerId).filter(Boolean));
-        const player = byId.get(entry.playerId);
-        const slotDef = SLOTS[i];
-        const mismatch = player && slotDef.letter && player.letters.length && !player.letters.includes(slotDef.letter);
+        const mismatch = shownPlayer && def.letter && shownPlayer.letters.length && !shownPlayer.letters.includes(def.letter);
+        const stale = slot.staleGame && !entry.confirmStale;
         return (
-          <div className={styles.row} key={entry.slot}>
-            <span className={styles.slot}>{slotLabel(entry.slot)}</span>
-            <input className={styles.gm} aria-label={`${entry.slot} game number`} value={entry.gm} placeholder="gm" inputMode="numeric"
-              disabled={locked} onChange={(e) => set(i, { gm: e.target.value })} />
-            {locked ? <span className={styles.fixed}>{player?.name ?? "-"}</span> : (
-              <PlayerBox key={entry.slot} roster={team.roster} taken={taken} value={entry.playerId}
+          <div className={styles.row} key={def.slot}>
+            <span className={styles.slot}>{def.label}</span>
+            <input className={styles.gm} aria-label={`${def.slot} game number`} placeholder="gm" inputMode="numeric"
+              value={locked ? (slot.gm ?? "") : entry.gm} disabled={locked}
+              onChange={(e) => set(i, { gm: e.target.value, confirmStale: true })} />
+            {locked ? <span className={styles.fixed}>{shownPlayer?.name ?? "-"}</span> : (
+              <PlayerBox key={def.slot} roster={team.roster} taken={taken} value={entry.playerId}
                 inputRef={(el) => { refs.current[i] = el; }} onChange={(id) => set(i, { playerId: id })}
-                onDone={() => refs.current[i + 1]?.focus()} />
+                onAdvance={() => refs.current[i + 1]?.focus()} />
             )}
-            <span className={styles.college}>{player?.college ?? ""}</span>
-            {mismatch ? <span className={styles.warn} title={`Listed ${player.letters.join("/")}`}>!</span> : null}
-            {team.slots[i].staleGame && !locked ? <span className={styles.warn} title="Saved game is no longer in this window's schedule">?</span> : null}
+            <span className={styles.college}>{shownPlayer?.college ?? ""}</span>
+            {mismatch ? <span className={styles.warn} title={`Listed ${shownPlayer.letters.join("/")}`}>!</span> : null}
+            {stale ? (
+              <span className={styles.stale}>
+                Saved game left the schedule{" "}
+                {locked ? null : <button type="button" onClick={() => set(i, { gm: "", confirmStale: true })}>Use first game</button>}
+              </span>
+            ) : null}
           </div>
         );
       })}
-      {locked ? null : <button type="button" className={styles.save} onClick={save} disabled={pending}>{pending ? "Saving..." : "Save lineup"}</button>}
+      {locked ? null : <button type="button" className={styles.save} onClick={save} disabled={pending || staleSlots.length > 0}>{pending ? "Saving..." : "Save lineup"}</button>}
+      {staleSlots.length && !locked ? <p className={styles.error}>Pick a game number, or "Use first game", for the flagged slot before saving.</p> : null}
       {message ? <p className={message.ok ? styles.ok : styles.error} role="status">{message.text}</p> : null}
     </section>
   );
@@ -103,10 +142,6 @@ function TeamCard({ team, window, locked, onSaved }) {
 export default function CommissionerClient({ data, weeks, viewer }) {
   const router = useRouter();
   const { window, teams, pairs, locked, lock } = data;
-  // Persisted lineups only: updated when a save succeeds, never from unsaved typing.
-  const [saved, setSaved] = useState(() => Object.fromEntries(teams.map((t) => [t.teamId, t.saved
-    ? t.slots.map((s) => { const p = t.roster.find((r) => r.playerId === s.playerId); return { gm: s.gm ?? "", player: p?.name ?? "", college: p?.college ?? "" }; })
-    : []])));
   const [copyText, setCopyText] = useState(null);
   const [status, setStatus] = useState(null);
   const [pending, start] = useTransition();
@@ -118,10 +153,17 @@ export default function CommissionerClient({ data, weeks, viewer }) {
     if (opponentId && byId.has(opponentId) && !paired.has(opponentId)) { groups.push([teamId, opponentId]); paired.add(teamId); paired.add(opponentId); }
   }
   const unpaired = teams.filter((t) => !paired.has(t.teamId)).map((t) => t.teamId);
+  const refresh = () => start(() => router.refresh());
 
-  const onSaved = (teamId, rows) => setSaved((s) => ({ ...s, [teamId]: rows }));
+  // The export always comes from the saved lineups in the latest server data.
+  const savedRows = (team) => (team.saved ? team.slots.map((s) => {
+    const p = team.roster.find((r) => r.playerId === s.playerId);
+    return { gm: s.gm ?? "", player: p?.name ?? "", college: p?.college ?? "" };
+  }) : []);
   const copyAll = async () => {
-    const grid = buildGrid(teams.map((t) => ({ number: t.teamId, code: t.code, slots: saved[t.teamId] || [] })));
+    const stale = teams.flatMap((t) => t.slots.filter((s) => s.staleGame).map((s) => `${t.code} ${s.slot}`));
+    if (stale.length) { setStatus(`Fix these saved game picks first: ${stale.join(", ")}.`); return; }
+    const grid = buildGrid(teams.map((t) => ({ number: t.teamId, code: t.code, slots: savedRows(t) })));
     const tsv = toTsv(grid);
     try {
       await navigator.clipboard.write([new ClipboardItem({
@@ -143,8 +185,8 @@ export default function CommissionerClient({ data, weeks, viewer }) {
       router.refresh();
     });
   };
-  const missing = teams.filter((t) => !saved[t.teamId]?.length).map((t) => t.code);
-  const card = (id) => <TeamCard key={id} team={byId.get(id)} window={window} locked={locked} onSaved={onSaved} />;
+  const missing = teams.filter((t) => !t.saved).map((t) => t.code);
+  const card = (id) => <TeamCard key={id} team={byId.get(id)} window={window} locked={locked} onSaved={refresh} onLocked={refresh} />;
 
   return (
     <div className={styles.page}>
@@ -158,9 +200,9 @@ export default function CommissionerClient({ data, weeks, viewer }) {
         {viewer === "commissioner" ? <form action={leaveCommissioner}><button type="submit">Leave</button></form> : null}
       </header>
       {locked ? <p className={styles.locked} role="status">Locked ({lock.reason === "manual" ? "by button" : "first tip-off"}). Lineups here are read-only; use Copy all.</p>
-        : <p className={styles.note}>Locks automatically at the first tip-off of any saved lineup player{data.cutoff ? ` (now ${new Date(data.cutoff).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" })} ET)` : ""}.</p>}
+        : <p className={styles.note}>Locks automatically at the first tip-off of any saved lineup player{data.cutoff ? ` (currently ${new Date(data.cutoff).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" })} ET)` : ""}.</p>}
       <div className={styles.tools}>
-        <button type="button" onClick={copyAll}>Copy all</button>
+        <button type="button" onClick={copyAll} disabled={pending}>Copy all</button>
         {locked ? null : <button type="button" onClick={lockNow} disabled={pending}>Lock week</button>}
         {missing.length ? <span className={styles.note}>Not saved yet: {missing.join(", ")}</span> : null}
         {status ? <span role="status">{status}</span> : null}

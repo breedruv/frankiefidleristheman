@@ -33,3 +33,5 @@
 .gate { max-width: 360px; margin: 14vh auto; padding: 16px; text-align: center; }
 .gate form { display: flex; flex-direction: column; gap: 10px; }
 .gate input { padding: 10px; font-size: 1.4rem; text-align: center; letter-spacing: 0.4em; }
+.stale { grid-column: 1 / -1; font-size: 0.8rem; color: #b45309; }
+.stale button { margin-left: 6px; padding: 2px 8px; font-size: 0.8rem; cursor: pointer; }

@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 import { commissionerAccess, endCommissionerSession, startCommissionerSession } from "../../lib/commissionerAuth";
 import { FANTASY_SEASON, loadWindow } from "../../lib/commissionerData";
 import { validateLineup } from "../../lib/lineupRules.mjs";
-import { firstTipOff } from "../../lib/windowLock.mjs";
 import { supabase, hasSupabase } from "../../lib/supabase";
 
 const SEASON_TYPES = new Set(["christmas", "regular", "playoffs"]);
@@ -51,14 +50,13 @@ export async function saveTeamLineup({ seasonType, week, teamId, version, entrie
   const key = windowKey(seasonType, week);
   const data = key && await loadWindow(key.seasonType, key.week);
   if (!data) return { error: "Unknown scoring window." };
-  if (data.locked) {
-    if (!data.lock.reason || data.lock.reason === "tip-off") {
-      await supabase.rpc("commissioner_lock_window", { p_season: FANTASY_SEASON, p_season_type: key.seasonType, p_week: key.week, p_reason: "tip-off" });
-    }
-    return { error: "This week is locked.", locked: true };
-  }
+  if (data.locked) return { error: "This week is locked.", locked: true };
   const team = data.teams.find((t) => t.teamId === Number(teamId));
   if (!team || !Array.isArray(entries)) return { error: "Unknown team." };
+
+  // A saved game that left the schedule is never silently turned into "first game played".
+  const unresolved = team.slots.filter((s) => s.staleGame && !entries.some((e) => e?.slot === s.slot && e?.confirmStale === true));
+  if (unresolved.length) return { error: `${unresolved.map((s) => s.slot).join(", ")}: the saved game is no longer in this week's schedule. Pick a game number or choose first game.` };
 
   const players = new Map(team.roster.map((p) => [p.playerId, p]));
   const checked = validateLineup(entries.map((e) => ({ slot: e?.slot, playerId: e?.playerId, gm: e?.gm })), {
@@ -66,12 +64,10 @@ export async function saveTeamLineup({ seasonType, week, teamId, version, entrie
   });
   if (checked.errors.length) return { error: checked.errors.join("; "), errors: checked.errors };
 
-  // Cutoff counts this lineup too, so an early game picked now locks the week.
-  const mine = firstTipOff([checked.lineup], new Map(team.roster.map((p) => [p.playerId, p.collegeTeamId])), data.games);
-  const cutoff = [data.cutoff, mine].filter(Boolean).sort()[0] ?? null;
+  // The database re-checks the lock under the window lock with the real clock and saved lineups only.
   const { data: result, error } = await supabase.rpc("commissioner_save_lineup", {
     p_season: FANTASY_SEASON, p_season_type: key.seasonType, p_week: key.week, p_team: team.teamId,
-    p_lineup: checked.lineup, p_expected_version: typeof version === "string" && version ? version : null, p_cutoff: cutoff
+    p_lineup: checked.lineup, p_expected_version: typeof version === "string" && version ? version : null
   });
   if (error || !result) return { error: "Could not save. Nothing was changed." };
   if (!result.ok) {

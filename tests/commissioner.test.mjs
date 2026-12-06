@@ -175,3 +175,34 @@ test('TSV has 21 rows of 26 columns and HTML spans match the merges', () => {
     assert.equal(spans, 26);
   }
 });
+
+test('a drafted player can come back after being released (pool is the draft, not current owners)', () => {
+  const teams = [{ fantasy_team_id: 1, short_code: 'AS' }, { fantasy_team_id: 2, short_code: 'BJ' }];
+  const picks = [{ player_id: 10, team_code: 'AS' }];
+  const moves = [
+    { id: 1, player_id: 10, to_team_id: null, move_date: '2026-12-01' },
+    { id: 2, player_id: 10, to_team_id: 2, move_date: '2026-12-02' },
+    { id: 3, player_id: 77, to_team_id: 2, move_date: '2026-12-02' }
+  ];
+  const owners = effectiveOwners(picks, moves, teams, '2026-12-06');
+  assert.equal(owners.get(10), 2);
+  assert.equal(owners.has(77), false);
+});
+
+test('C/F/G slots need a position on file; T1/T2 do not', () => {
+  const players = new Map([[1, { collegeTeamId: 1, letters: new Set() }]]);
+  const only = (slot) => validateLineup([{ slot, playerId: 1, gm: '' }], { rosterIds: new Set([1]), players, games }).errors.filter((e) => e.startsWith(`${slot}:`));
+  assert.equal(only('C').length, 1);
+  assert.match(only('G1')[0], /no position on file/);
+  assert.equal(only('T1').length, 0);
+});
+
+test('an untimed first game does not hide a later known tip; suspended games still count', () => {
+  const g = (id, tip, status = 'scheduled') => ({ game_id: id, game_datetime: tip, home_team_id: 1, away_team_id: 50 + id, status });
+  const college = new Map([[1, 1]]);
+  const lineup = { center_id: 1, center_game_id: null };
+  assert.equal(firstTipOff([lineup], college, [g(1, null), g(2, '2026-12-02T00:00:00Z')]), '2026-12-02T00:00:00.000Z');
+  assert.equal(firstTipOff([lineup], college, [g(1, '2026-12-01T00:00:00Z', 'Suspended'), g(2, '2026-12-02T00:00:00Z')]), '2026-12-01T00:00:00.000Z');
+  assert.equal(firstTipOff([{ center_id: 1, center_game_id: 1 }], college, [g(1, '2026-12-01T00:00:00Z', 'Suspended')]), '2026-12-01T00:00:00.000Z');
+  assert.equal(firstTipOff([{ center_id: 1, center_game_id: 1 }], college, [g(1, '2026-12-01T00:00:00Z', 'Canceled')]), null);
+});
