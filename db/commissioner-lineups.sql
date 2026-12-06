@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS fantasy_window_locks (
 ALTER TABLE fantasy_window_locks ENABLE ROW LEVEL SECURITY;  -- no policies: service role only
 
 -- Earliest known tip-off among every player in the window's SAVED lineups. A slot with a chosen game
--- uses that game (only if it is inside the window, as the page does: otherwise it is a stale pick that
+-- uses that game (only if it is inside the window and involves the player's college, as the page does: otherwise it is a stale pick that
 -- the commissioner must fix, not a lock trigger); a blank slot uses the earliest known tip of the player's college team inside the
 -- window (Eastern days). Postponed/cancelled games and games with no tip time are ignored.
 CREATE OR REPLACE FUNCTION commissioner_window_cutoff(p_season INTEGER, p_season_type TEXT, p_week INTEGER)
@@ -31,7 +31,8 @@ RETURNS TIMESTAMPTZ LANGUAGE sql STABLE SET search_path = public AS $$
     SELECT g.game_datetime AS tip
     FROM slots s
     JOIN w ON TRUE
-    JOIN games g ON g.game_id = s.game_id
+    JOIN players p ON p.player_id = s.player_id
+    JOIN games g ON g.game_id = s.game_id AND (g.home_team_id = p.team_id OR g.away_team_id = p.team_id)
     WHERE s.game_id IS NOT NULL AND NOT COALESCE(g.is_exhibition, FALSE) AND g.game_datetime IS NOT NULL
       AND COALESCE(g.status, '') !~* 'postpone|cancel'
       AND (g.game_datetime AT TIME ZONE 'America/New_York')::DATE BETWEEN w.start_date AND w.end_date

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect } from '@playwright/test';
+import JSZip from 'jszip';
 import { SLOTS } from '../lib/lineupRules.mjs';
 
 const require = createRequire(import.meta.url);
@@ -255,6 +256,171 @@ test('commissioner component in a real isolated browser', { timeout: 90000 }, as
         await expect(card(page)).not.toContainText('AS Player 18');
         await expect(card(page).getByLabel('C game number')).toBeDisabled();
         assert.ok((await copy(page))['text/plain'].includes('AS Player 01'));
+      } finally { await page.close(); }
+    });
+
+    // Independent checks added after re-review. Use real single-position rosters,
+    // computed theme colors and the downloaded archive, rather than trusting UI messages.
+    await t.test('starter searches require the drafted letter while tiebreakers accept unknown positions', async () => {
+      const data = dataFixture();
+      data.teams[0].slots.forEach((s) => { s.playerId = null; });
+      data.teams[0].roster.forEach((p, i) => { p.letters = i === 17 ? [] : [['C', 'F', 'G'][i % 3]]; });
+      const page = await open(data);
+      try {
+        const boxes = card(page).getByRole('combobox');
+        for (const [slotIndex, letter] of [[0, 'C'], [1, 'F'], [3, 'G'], [5, null], [6, null]]) {
+          await boxes.nth(slotIndex).fill('AS Player');
+          const expected = data.teams[0].roster.filter((p) => !letter || p.letters.includes(letter));
+          assert.deepEqual(await card(page).getByRole('option').allTextContents(), expected.map((p) => `${p.name} ${p.college}`));
+          await boxes.nth(slotIndex).press('Escape');
+        }
+        await boxes.nth(0).fill('AS Player 18');
+        await expect(card(page)).toContainText('No C-eligible player matches');
+        await expect(card(page).getByRole('option')).toHaveCount(0);
+        await boxes.nth(0).press('Escape');
+        await boxes.nth(5).fill('AS Player 18');
+        await boxes.nth(5).press('Enter');
+        await card(page).getByRole('button', { name: 'Save lineup' }).click();
+        assert.equal(await page.evaluate(() => window.commissionerTest.saves[0].entries[5].playerId), 18);
+      } finally { await page.close(); }
+    });
+
+    await t.test('a traded roster longer than 20 keeps the highlighted option inside the scroll viewport', async () => {
+      const data = dataFixture();
+      data.teams[0].slots.forEach((s) => { s.playerId = null; });
+      data.teams[0].roster = Array.from({ length: 30 }, (_, i) => ({
+        playerId: i + 1, name: `Candidate ${String(i + 1).padStart(2, '0')}`, college: 'TEST', letters: ['C']
+      }));
+      const page = await open(data);
+      try {
+        const input = card(page).getByRole('combobox').first();
+        await input.fill('Candidate');
+        await expect(card(page).getByRole('option')).toHaveCount(30);
+        for (let i = 0; i < 25; i++) await input.press('ArrowDown');
+        const selected = card(page).getByRole('option', { selected: true });
+        const geometry = await selected.evaluate((el) => {
+          const row = el.getBoundingClientRect();
+          const list = el.parentElement.getBoundingClientRect();
+          return { top: row.top, bottom: row.bottom, listTop: list.top, listBottom: list.bottom, scroll: el.parentElement.scrollTop };
+        });
+        assert.ok(geometry.scroll > 0, 'the list must actually scroll');
+        assert.ok(geometry.top >= geometry.listTop && geometry.bottom <= geometry.listBottom, JSON.stringify(geometry));
+        const expectedName = (await selected.textContent()).replace(' TEST', '');
+        await input.press('Enter');
+        await expect(input).toHaveValue(expectedName);
+        await card(page).getByRole('button', { name: 'Save lineup' }).click();
+        assert.equal(await page.evaluate(() => window.commissionerTest.saves[0].entries[0].playerId), 26);
+      } finally { await page.close(); }
+    });
+
+    await t.test('locked saved starters warn for missing and wrong drafted positions without warning on T1/T2', async () => {
+      const data = dataFixture();
+      data.locked = true; data.lock = { locked: true, reason: 'manual' };
+      data.teams[0].roster.forEach((p, i) => { p.letters = i === 0 || i >= 5 ? [] : [i === 1 ? 'G' : SLOTS[i]?.letter || 'F']; });
+      data.ignoredMoves = [{ id: 901, player_id: 999 }, { id: 902, player_id: 998 }];
+      const page = await open(data);
+      try {
+        await expect(card(page).getByTitle('No drafted position on file')).toHaveCount(1);
+        await expect(card(page).getByTitle('Drafted at G, not F')).toHaveCount(1);
+        await expect(card(page).locator('[title]')).toHaveCount(2);
+        await expect(page.getByRole('alert')).toContainText('move ids 901, 902');
+        await expect(card(page).getByRole('combobox')).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Download for Excel' })).toBeEnabled();
+      } finally { await page.close(); }
+    });
+
+    await t.test('highlighted player and college labels both meet text contrast with the actual global theme', async () => {
+      const data = dataFixture(); data.teams[0].slots.forEach((s) => { s.playerId = null; });
+      const page = await open(data);
+      try {
+        await page.addStyleTag({ content: await readFile(path.join(root, 'app/globals.css'), 'utf8') });
+        await card(page).getByRole('combobox').first().fill('AS Player');
+        const colors = await card(page).getByRole('option', { selected: true }).evaluate((el) => ({
+          name: getComputedStyle(el).color, college: getComputedStyle(el.querySelector('span')).color,
+          background: getComputedStyle(el).backgroundColor
+        }));
+        const luminance = (color) => color.match(/[\d.]+/g).slice(0, 3).map(Number).map((v) => {
+          v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+        }).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+        const background = luminance(colors.background);
+        for (const label of ['name', 'college']) {
+          const foreground = luminance(colors[label]);
+          const contrast = (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+          assert.ok(contrast >= 4.5, `${label}: ${contrast.toFixed(2)}:1 (${JSON.stringify(colors)})`);
+        }
+      } finally { await page.close(); }
+    });
+
+    await t.test('Excel download contains all saved slots at B31 with the expected 66 merges and centered headers', async () => {
+      const data = dataFixture();
+      data.teams.forEach((team, index) => {
+        team.roster.forEach((p, i) => { p.lastName = `Family${index + 1}-${i + 1}`; });
+        team.slots[0].gm = 2;
+      });
+      const page = await open(data);
+      try {
+        const input = card(page).getByRole('combobox').first();
+        await input.fill('AS Player 18'); await input.press('Enter'); // unsaved edit must stay out of the file
+        const pendingDownload = page.waitForEvent('download');
+        await page.getByRole('button', { name: 'Download for Excel' }).click();
+        const download = await pendingDownload;
+        assert.equal(download.suggestedFilename(), 'Lineups christmas 1.xlsx');
+        const stream = await download.createReadStream();
+        const chunks = []; for await (const chunk of stream) chunks.push(chunk);
+        const archive = await JSZip.loadAsync(Buffer.concat(chunks));
+        const worksheet = await archive.file('xl/worksheets/sheet1.xml').async('string');
+        const parsed = await page.evaluate((source) => {
+          const doc = new DOMParser().parseFromString(source, 'application/xml');
+          if (doc.querySelector('parsererror')) throw new Error('Malformed worksheet XML');
+          return {
+            cells: Object.fromEntries([...doc.querySelectorAll('c')].map((c) => [c.getAttribute('r'), {
+              text: c.textContent, style: c.getAttribute('s'), type: c.getAttribute('t')
+            }])),
+            merges: [...doc.querySelectorAll('mergeCell')].map((m) => m.getAttribute('ref'))
+          };
+        }, worksheet);
+        const expectedMerges = ['B41:M41', 'P41:AA41'];
+        data.teams.forEach((team, index) => {
+          const start = index < 4 ? 31 : 42;
+          const [first, last, player, playerEnd, gm, college, total] = [
+            ['B', 'G', 'D', 'E', 'C', 'F', 'G'], ['H', 'M', 'J', 'K', 'I', 'L', 'M'],
+            ['P', 'U', 'R', 'S', 'Q', 'T', 'U'], ['V', 'AA', 'X', 'Y', 'W', 'Z', 'AA']
+          ][index % 4];
+          expectedMerges.push(`${first}${start}:${last}${start}`);
+          assert.equal(parsed.cells[`${first}${start}`].text, `${index + 1} ${team.code}`);
+          assert.equal(parsed.cells[`${first}${start}`].style, '1');
+          [2, 3, 4, 5, 6, 8, 9].forEach((offset, slot) => {
+            const row = start + offset;
+            expectedMerges.push(`${player}${row}:${playerEnd}${row}`);
+            assert.equal(parsed.cells[`${player}${row}`].text, `Family${index + 1}-${slot + 1}`);
+            assert.equal(parsed.cells[`${college}${row}`].text, 'TEST');
+            if (slot === 0) assert.equal(parsed.cells[`${gm}${row}`].text, '2');
+            else assert.equal(parsed.cells[`${gm}${row}`], undefined, 'blank gm must remain blank');
+          });
+          assert.equal(parsed.cells[`${college}${start + 7}`].text, 'a');
+          assert.equal(parsed.cells[`${total}${start + 7}`].text, '0');
+          assert.equal(parsed.cells[`${total}${start + 7}`].type, null, 'total must be numeric');
+        });
+        assert.equal(parsed.merges.length, 66);
+        assert.deepEqual(parsed.merges.sort(), expectedMerges.sort());
+        assert.ok(!worksheet.includes('Family1-18'), 'unsaved replacement must not be exported');
+        for (const address of Object.keys(parsed.cells)) {
+          assert.ok(!/^(A|N|O)\d+$/.test(address), `unexpected data in ${address}`);
+          assert.ok(Number(address.match(/\d+$/)[0]) >= 31 && Number(address.match(/\d+$/)[0]) <= 51);
+        }
+        assert.match(await archive.file('xl/styles.xml').async('string'), /<alignment horizontal="center" vertical="center"\/>/);
+      } finally { await page.close(); }
+    });
+
+    await t.test('an unresolved saved game blocks the Excel download as well as text export', async () => {
+      const data = dataFixture();
+      Object.assign(data.teams[0].slots[0], { staleGame: true, savedGameId: 999 });
+      const page = await open(data);
+      try {
+        const downloads = []; page.on('download', (download) => downloads.push(download));
+        await page.getByRole('button', { name: 'Download for Excel' }).click();
+        await expect(page.getByRole('status')).toContainText('Fix these saved game picks first: AS C');
+        assert.equal(downloads.length, 0);
       } finally { await page.close(); }
     });
   } finally {

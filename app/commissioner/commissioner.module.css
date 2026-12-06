@@ -31,7 +31,7 @@
 .list li { padding: 7px 22px 7px 9px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
 .list li span { color: var(--muted); }
 .list li:hover, .active { background: #1d4f5c; }
-.list li:hover span, .active span { color: #d6ebf0; } /* college label stays readable on the highlighted row */
+.list li:hover span, .list li.active span { color: #d6ebf0; } /* college label stays readable on the highlighted row */
 .fixed { padding: 6px; color: var(--ink); }
 .college { color: var(--muted); font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; }
 .warn { color: #fbbf24; font-weight: 700; cursor: help; }

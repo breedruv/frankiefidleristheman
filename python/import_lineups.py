@@ -407,6 +407,12 @@ def main():
     if not args.apply:
         print("\nPreview only: nothing written. Re-run with --apply.")
         return
+    # Record any lock that is already due before changing lineups, so this correction cannot erase
+    # the evidence (the first tip-off of a saved lineup player) that the commissioner page locks on.
+    try:
+        client.request("POST", "/rest/v1/rpc/commissioner_sync_all_locks", json_body={})
+    except RuntimeError as error:
+        print(f"Warning: could not record due commissioner locks first ({error}). Run db/commissioner-lineups.sql.")
     client.upsert("fantasy_lineups", [
         {"season": args.season, "season_type": window["season_type"], "week": window["week"],
          "fantasy_team_id": teams_by_code[code]["fantasy_team_id"], **lineup}

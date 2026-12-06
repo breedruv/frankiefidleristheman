@@ -250,3 +250,12 @@ test('the sheet shows last names only, without suffixes', () => {
     assert.equal(sheetLastName(last, full), want, `${last} / ${full}`);
   }
 });
+
+test('a saved game that does not involve the player college never sets the lock cutoff', () => {
+  const foreign = { game_id: 9, game_datetime: '2026-12-01T00:00:00Z', home_team_id: 20, away_team_id: 30, status: 'scheduled' };
+  const mine = { game_id: 8, game_datetime: '2026-12-02T00:00:00Z', home_team_id: 10, away_team_id: 31, status: 'scheduled' };
+  const college = new Map([[1, 10]]);
+  assert.equal(firstTipOff([{ center_id: 1, center_game_id: 9 }], college, [foreign, mine]), null);
+  assert.equal(firstTipOff([{ center_id: 1, center_game_id: 8 }], college, [foreign, mine]), '2026-12-02T00:00:00.000Z');
+  assert.equal(firstTipOff([{ center_id: 1, center_game_id: null }], college, [foreign, mine]), '2026-12-02T00:00:00.000Z');
+});
