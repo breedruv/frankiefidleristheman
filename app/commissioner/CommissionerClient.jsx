@@ -70,6 +70,7 @@ function TeamCard({ team, window, locked, onSaved, onLocked }) {
   const [version, setVersion] = useState(team.version);
   const [dirty, setDirty] = useState(false);
   const [outdated, setOutdated] = useState(false);
+  const [syncId, setSyncId] = useState(0); // bumps when the form is replaced from server data, so the name boxes redraw
   const [message, setMessage] = useState(null);
   const [pending, start] = useTransition();
   const refs = useRef([]);
@@ -82,6 +83,7 @@ function TeamCard({ team, window, locked, onSaved, onLocked }) {
     if (dirty) { setOutdated(true); return; }
     setEntries(toEntries(team));
     setVersion(team.version);
+    setSyncId((n) => n + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [team.version]);
 
@@ -119,7 +121,7 @@ function TeamCard({ team, window, locked, onSaved, onLocked }) {
               value={locked ? (slot.gm ?? "") : entry.gm} disabled={locked}
               onChange={(e) => set(i, { gm: e.target.value, confirmStale: true })} />
             {locked ? <span className={styles.fixed}>{shownPlayer?.name ?? "-"}</span> : (
-              <PlayerBox key={def.slot} roster={team.roster} taken={taken} letter={def.letter} value={entry.playerId}
+              <PlayerBox key={`${def.slot}-${syncId}`} roster={team.roster} taken={taken} letter={def.letter} value={entry.playerId}
                 inputRef={(el) => { refs.current[i] = el; }} onChange={(id) => set(i, { playerId: id })}
                 onAdvance={() => refs.current[i + 1]?.focus()} />
             )}

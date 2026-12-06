@@ -1,5 +1,6 @@
 import { DEFAULT_TEAMS, draftOrders } from "../../../lib/draftRules.mjs";
 import { hasSupabase, supabase } from "../../../lib/supabase";
+import { currentMember } from "../../../lib/auth";
 
 const season = 2026;
 const defaultConfig = {
@@ -18,6 +19,7 @@ export async function GET() {
 }
 
 export async function POST(request) {
+  if (!(await currentMember())) return Response.json({ error: "Sign in as Andrew or Sam to continue." }, { status: 401 });
   let body;
   try { body = await request.json(); } catch { return Response.json({ error: "Invalid configuration." }, { status: 400 }); }
   const franchisePicks = Array.isArray(body.franchisePicks) ? body.franchisePicks.slice(0, 8).map((pick, index) => ({ pick: index + 1, team: String(pick.team || "").trim(), player: String(pick.player || "").trim() })) : defaultConfig.franchisePicks;

@@ -2,10 +2,12 @@ import { getPlayerGameLog } from "../../../lib/queries";
 import { hasSupabase, supabase } from "../../../lib/supabase";
 import { resolveGameOpponent } from "../../../lib/gameOpponent.mjs";
 import { DRAFT_SEASON } from "../../../lib/draftRules.mjs";
+import { currentMember } from "../../../lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request) {
+  if (!(await currentMember())) return Response.json({ error: "Sign in as Andrew or Sam to continue." }, { status: 401 });
   const playerId = Number(new URL(request.url).searchParams.get("playerId"));
   if (!Number.isInteger(playerId)) return Response.json({ error: "A valid playerId is required." }, { status: 400 });
   const statsMode = new URL(request.url).searchParams.get("stats");

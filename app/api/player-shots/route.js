@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parse } from "csv-parse/sync";
 import { hasSupabase, supabase } from "../../../lib/supabase";
+import { currentMember } from "../../../lib/auth";
 
 export const dynamic = "force-dynamic";
 const shotsPath = path.join(process.cwd(), "player shots.csv");
@@ -15,6 +16,7 @@ function getShots() {
 }
 
 export async function GET(request) {
+  if (!(await currentMember())) return Response.json({ error: "Sign in as Andrew or Sam to continue." }, { status: 401 });
   const params = new URL(request.url).searchParams;
   const playerId = Number(params.get("playerId"));
   if (!Number.isInteger(playerId)) return Response.json({ error: "A valid playerId is required." }, { status: 400 });
