@@ -300,3 +300,7 @@ Tests, scope and verification:
 - **Finding 4 (paste replaces destination formatting):** open. Andrew confirmed the paste works. The export carries only plain formatting plus centered headers; matching the sheet's borders, bold and fills is possible by reading them from his workbook. Waiting on Andrew.
 - Minor: `commissioner_sync_all_locks()` return count can over-count under concurrency; diagnostic only.
 - Codex's previously uncommitted browser tests are committed with this change.
+
+## Andrew's decisions on the third review (2026-12-05)
+- Lock gap: option A. Run `SELECT commissioner_sync_all_locks();` before manual corrections (recorded in AGENTS.md); no triggers. pg_cron schedule is optional.
+- Paste formatting: deferred to the workbook-recreation chat (`tasks/workbook-recreation.md`).
