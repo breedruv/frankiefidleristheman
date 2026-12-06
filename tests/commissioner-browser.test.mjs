@@ -80,7 +80,7 @@ test('commissioner component in a real isolated browser', { timeout: 90000 }, as
     const card = (page, code = 'AS') => page.getByRole('region', { name: `${code} lineup`, exact: true });
     const copy = async (page) => {
       const previousCount = await page.evaluate(() => window.commissionerTest.clipboard.length);
-      await page.getByRole('button', { name: 'Copy all', exact: true }).click();
+      await page.getByRole('button', { name: 'Copy as text', exact: true }).click();
       await page.waitForFunction((count) => window.commissionerTest.clipboard.length > count, previousCount);
       return page.evaluate(() => window.commissionerTest.clipboard.at(-1));
     };
@@ -148,12 +148,32 @@ test('commissioner component in a real isolated browser', { timeout: 90000 }, as
       const page = await open();
       try {
         await page.evaluate(() => { window.commissionerTest.clipboardFails = true; });
-        await page.getByRole('button', { name: 'Copy all', exact: true }).click();
+        await page.getByRole('button', { name: 'Copy as text', exact: true }).click();
         const fallback = page.locator('textarea'); await expect(fallback).toBeVisible();
         await fallback.focus();
         const selected = await fallback.evaluate((el) => [el.selectionStart, el.selectionEnd, el.value.length]);
         assert.deepEqual(selected, [0, selected[2], selected[2]]);
         assert.ok((await fallback.inputValue()).includes('AS Player 01'));
+      } finally { await page.close(); }
+    });
+
+    await t.test('Download for Excel gives an .xlsx of the saved rows with the workbook merges', async () => {
+      const page = await open();
+      try {
+        await card(page).getByRole('combobox').first().fill('AS Player 18');
+        await card(page).getByRole('combobox').first().press('Enter');
+        const [download] = await Promise.all([
+          page.waitForEvent('download'),
+          page.getByRole('button', { name: 'Download for Excel', exact: true }).click()
+        ]);
+        assert.match(download.suggestedFilename(), /\.xlsx$/);
+        const { default: JSZip } = await import('jszip');
+        const fs = await import('node:fs');
+        const zip = await JSZip.loadAsync(fs.readFileSync(await download.path()));
+        const sheet = await zip.file('xl/worksheets/sheet1.xml').async('string');
+        assert.ok(sheet.includes('<mergeCell ref="B31:G31"/>') && sheet.includes('<mergeCell ref="D33:E33"/>') && sheet.includes('<mergeCell ref="P41:AA41"/>'));
+        assert.ok(sheet.includes('AS Player 01'));
+        assert.ok(!sheet.includes('AS Player 18'), 'unsaved typing must not be exported');
       } finally { await page.close(); }
     });
 
@@ -181,7 +201,7 @@ test('commissioner component in a real isolated browser', { timeout: 90000 }, as
       const page = await open(data);
       try {
         await expect(card(page).getByRole('button', { name: 'Save lineup' })).toBeDisabled();
-        await page.getByRole('button', { name: 'Copy all', exact: true }).click();
+        await page.getByRole('button', { name: 'Copy as text', exact: true }).click();
         await expect(page.getByRole('status')).toContainText('Fix these saved game picks first');
         assert.equal(await page.evaluate(() => window.commissionerTest.clipboard.length), 0);
         await card(page).getByRole('button', { name: 'Use first game' }).click();

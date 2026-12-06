@@ -212,3 +212,27 @@ test('off-pool moves are reported, never applied', () => {
   const moves = [{ id: 1, player_id: 10, to_team_id: 2, move_date: null }, { id: 2, player_id: 77, to_team_id: 2, move_date: null }];
   assert.deepEqual(offPoolMoves(picks, moves).map((m) => m.id), [2]);
 });
+
+import { buildXlsx, columnName, sheetXml } from '../lib/lineupXlsx.mjs';
+
+test('column names', () => {
+  assert.deepEqual([0, 1, 7, 15, 21, 26, 27].map(columnName), ['A', 'B', 'H', 'P', 'V', 'AA', 'AB']);
+});
+
+test('xlsx merges and cells sit where the workbook has them (B31:AA51)', async () => {
+  const grid = buildGrid(eight);
+  const { merges, xml } = sheetXml(grid);
+  // Same merges as Andrew's Scoreboard sheet: headers B:G H:M P:U V:AA, spacers B41:M41 P41:AA41, players D:E ...
+  for (const m of ['B31:G31', 'H31:M31', 'P31:U31', 'V31:AA31', 'D33:E33', 'J33:K33', 'R33:S33', 'X33:Y33', 'D39:E39', 'D40:E40', 'B41:M41', 'P41:AA41', 'B42:G42', 'V42:AA42', 'D51:E51', 'X51:Y51']) {
+    assert.ok(merges.includes(m), `missing merge ${m}`);
+  }
+  assert.equal(merges.length, 8 + 7 * 8 + 2);
+  assert.ok(xml.includes('<c r="B31" t="inlineStr"><is><t>1 AS</t></is></c>'));
+  assert.ok(xml.includes('<c r="D33" t="inlineStr"><is><t>AS0</t></is></c>'));
+  assert.ok(xml.includes('<c r="C34"><v>2</v></c>')); // gm 2 is a number, like the workbook
+  assert.ok(xml.includes('<c r="F38" t="inlineStr"><is><t>a</t></is></c>') && xml.includes('<c r="G38"><v>0</v></c>'));
+  assert.ok(xml.includes('<c r="B42" t="inlineStr"><is><t>5 John B</t></is></c>'));
+  assert.ok(xml.includes('<row r="51">'));
+  const bytes = await buildXlsx(grid, 'uint8array');
+  assert.equal(bytes[0], 0x50); assert.equal(bytes[1], 0x4b); // zip signature
+});

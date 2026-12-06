@@ -218,3 +218,6 @@ Scope and verification:
 - **P3 off-pool moves:** `offPoolMoves()` reports them; the page shows a warning with the move ids. They are still not applied.
 - Also: `MAX_SHOWN` is 40 with an accurate comment; the server test now has a conflicting profile (G, height 84, listing C) for a player drafted F; the SQL invariant comment now says a due lock from saved lineups is recorded even when a save is refused.
 - Not done: browser fixture still gives every player all three letters; the isolated PostgreSQL suite is skipped here.
+
+## Decision update: Excel export (Andrew tested, 2026-12-05)
+Pasting the clipboard (HTML or text) at B31 failed in Excel because of the merged cells, as the plan warned. Replaced the main route with **Download for Excel** (`lib/lineupXlsx.mjs`, built with the existing `jszip` dependency): an .xlsx whose cells and 66 merges match the league workbook's B31:AA51 (verified against the real workbook with xlrd and openpyxl). Andrew copies B31:AA51 from the download and pastes at B31 (Excel to Excel, identical merges). "Copy as text" stays as a secondary button. Not yet confirmed by Andrew in Excel.

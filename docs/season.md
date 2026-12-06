@@ -42,6 +42,6 @@ Dashboard, matchup and lineup decisions. Scoring, lock time and calendar rules a
 
 
 ## Commissioner lineup page (`/commissioner`)
-Plan and decisions: `tasks/commissioner-lineups.md`. Unlisted, PIN-gated (signed-in Andrew/Sam skip the PIN). Pick a window, type each team's seven players (Tab, Enter or click picks; optional `gm` number), save per team, then "Copy all" puts the whole week on the clipboard (HTML with merged cells plus tab-separated text) to paste at B31 of the league workbook. Pairings are shown from `fantasy_matchups` and are read-only in this phase.
+Plan and decisions: `tasks/commissioner-lineups.md`. Unlisted, PIN-gated (signed-in Andrew/Sam skip the PIN). Pick a window, type each team's seven players (Tab, Enter or click picks; optional `gm` number), save per team, then "Download for Excel" saves a small .xlsx whose cells and merges match the league workbook (grid at B31:AA51): open it, copy B31:AA51 and paste at B31 of the league workbook (Excel refuses plain pasted text over merged cells, so the clipboard route does not work there). "Copy as text" remains for unmerged destinations. Pairings are shown from `fantasy_matchups` and are read-only in this phase.
 
 Setup: run `db/commissioner-lineups.sql` in the Supabase SQL editor (lock table, lock and save functions); set `COMMISSIONER_PIN` (4 digits) and `COMMISSIONER_SECRET` (16+ characters) in `.env.local` and Vercel. Logic lives in `lib/commissionerToken.mjs`, `effectiveRoster.mjs`, `lineupRules.mjs`, `windowLock.mjs`, `lineupGrid.mjs` (tests: `tests/commissioner.test.mjs`).

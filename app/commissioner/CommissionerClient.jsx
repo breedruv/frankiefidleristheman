@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { leaveCommissioner, lockWindow, saveTeamLineup } from "./actions";
 import { SLOTS } from "../../lib/lineupRules.mjs";
 import { buildGrid, toHtml, toTsv } from "../../lib/lineupGrid.mjs";
+import { buildXlsx } from "../../lib/lineupXlsx.mjs";
 import styles from "./commissioner.module.css";
 
 const norm = (text) => text.toLowerCase().replace(/[^a-z0-9 ]/g, "");
@@ -159,15 +160,34 @@ export default function CommissionerClient({ data, weeks, viewer }) {
   const unpaired = teams.filter((t) => !paired.has(t.teamId)).map((t) => t.teamId);
   const refresh = () => start(() => router.refresh());
 
-  // The export always comes from the saved lineups in the latest server data.
   const savedRows = (team) => (team.saved ? team.slots.map((s) => {
     const p = team.roster.find((r) => r.playerId === s.playerId);
     return { gm: s.gm ?? "", player: p?.name ?? "", college: p?.college ?? "" };
   }) : []);
-  const copyAll = async () => {
+  // The export always comes from the saved lineups in the latest server data.
+  const exportGrid = () => {
     const stale = teams.flatMap((t) => t.slots.filter((s) => s.staleGame).map((s) => `${t.code} ${s.slot}`));
-    if (stale.length) { setStatus(`Fix these saved game picks first: ${stale.join(", ")}.`); return; }
-    const grid = buildGrid(teams.map((t) => ({ number: t.teamId, code: t.code, slots: savedRows(t) })));
+    if (stale.length) { setStatus(`Fix these saved game picks first: ${stale.join(", ")}.`); return null; }
+    return buildGrid(teams.map((t) => ({ number: t.teamId, code: t.code, slots: savedRows(t) })));
+  };
+  // Excel refuses plain pasted text over merged cells, so the main route is a small .xlsx with the same merges.
+  const downloadExcel = async () => {
+    const grid = exportGrid();
+    if (!grid) return;
+    const blob = await buildXlsx(grid, "blob");
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `Lineups ${window.season_type} ${window.week}.xlsx`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    setCopyText(null);
+    setStatus("Downloaded. Open it, select B31 to AA51, Copy, then click B31 in the league workbook and Paste.");
+  };
+  const copyAll = async () => {
+    const grid = exportGrid();
+    if (!grid) return;
     const tsv = toTsv(grid);
     try {
       await navigator.clipboard.write([new ClipboardItem({
@@ -175,10 +195,10 @@ export default function CommissionerClient({ data, weeks, viewer }) {
         "text/plain": new Blob([tsv], { type: "text/plain" })
       })]);
       setCopyText(null);
-      setStatus("Copied. Click cell B31 in the workbook and paste.");
+      setStatus("Copied as text. This only pastes into cells that are not merged; for the league workbook use Download for Excel.");
     } catch {
       setCopyText(tsv);
-      setStatus("Could not use the clipboard. Select the text below, copy it and paste at B31.");
+      setStatus("Could not use the clipboard. Select the text below and copy it.");
     }
   };
   const lockNow = () => {
@@ -203,10 +223,11 @@ export default function CommissionerClient({ data, weeks, viewer }) {
         </label>
         {viewer === "commissioner" ? <form action={leaveCommissioner}><button type="submit">Leave</button></form> : null}
       </header>
-      {locked ? <p className={styles.locked} role="status">Locked ({lock.reason === "manual" ? "by button" : "first tip-off"}). Lineups here are read-only; use Copy all.</p>
+      {locked ? <p className={styles.locked} role="status">Locked ({lock.reason === "manual" ? "by button" : "first tip-off"}). Lineups here are read-only; you can still download them.</p>
         : <p className={styles.note}>Locks automatically at the first tip-off of any saved lineup player{data.cutoff ? ` (currently ${new Date(data.cutoff).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" })} ET)` : ""}.</p>}
       <div className={styles.tools}>
-        <button type="button" onClick={copyAll} disabled={pending}>Copy all</button>
+        <button type="button" onClick={downloadExcel} disabled={pending}>Download for Excel</button>
+        <button type="button" onClick={copyAll} disabled={pending} className={styles.secondary}>Copy as text</button>
         {locked ? null : <button type="button" onClick={lockNow} disabled={pending}>Lock week</button>}
         {missing.length ? <span className={styles.note}>Not saved yet: {missing.join(", ")}</span> : null}
         {status ? <span role="status">{status}</span> : null}
