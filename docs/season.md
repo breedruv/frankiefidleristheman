@@ -39,3 +39,9 @@ Dashboard, matchup and lineup decisions. Scoring, lock time and calendar rules a
 - The game-history panel looks up each player’s most recent game against an NCAA opponent on the selected scoring-window schedule.
 - Matchup roster layout: position group tables place headshot/name, team, stats, a narrow visual spacer, then one game column per scheduled game in that scoring window. Do not render a separate Upcoming Games panel. Keep ESPN links on each game entry; player names are plain labels in this view.
 - Each scoring-window game cell has a Select action that adds the player and that specific game to the active proposal/team lineup, using the next open eligible slot; if already selected, it updates the selected game. Show KenPom defensive rank and defensive efficiency for the NCAA opponent in each game cell when available.
+
+
+## Commissioner lineup page (`/commissioner`)
+Plan and decisions: `tasks/commissioner-lineups.md`. Unlisted, PIN-gated (signed-in Andrew/Sam skip the PIN). Pick a window, type each team's seven players (Tab, Enter or click picks; optional `gm` number), save per team, then "Copy all" puts the whole week on the clipboard (HTML with merged cells plus tab-separated text) to paste at B31 of the league workbook. Pairings are shown from `fantasy_matchups` and are read-only in this phase.
+
+Setup: run `db/commissioner-lineups.sql` in the Supabase SQL editor (lock table, lock and save functions); set `COMMISSIONER_PIN` (4 digits) and `COMMISSIONER_SECRET` (16+ characters) in `.env.local` and Vercel. Logic lives in `lib/commissionerToken.mjs`, `effectiveRoster.mjs`, `lineupRules.mjs`, `windowLock.mjs`, `lineupGrid.mjs` (tests: `tests/commissioner.test.mjs`).

@@ -1,0 +1,35 @@
+.page { max-width: 1100px; margin: 0 auto; padding: 16px; }
+.head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.head h1 { margin: 0; font-size: 1.4rem; }
+.head label { display: flex; gap: 8px; align-items: center; }
+.head select { max-width: 70vw; padding: 6px; }
+.tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; }
+.tools button, .save, .gate button { padding: 8px 14px; border: 1px solid #1f3a5f; background: #1f3a5f; color: #fff; border-radius: 6px; cursor: pointer; }
+.tools button:disabled, .save:disabled { opacity: 0.6; cursor: default; }
+.note { color: #555; font-size: 0.9rem; margin: 8px 0; }
+.locked { background: #fff4d6; border: 1px solid #e0b84a; padding: 8px 12px; border-radius: 6px; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.sub { font-size: 1.05rem; margin: 18px 0 8px; }
+.card { border: 1px solid #ccd3dc; border-radius: 8px; padding: 12px; background: #fff; }
+.card h3 { margin: 0 0 8px; font-size: 1.05rem; }
+.card h3 small { font-weight: normal; color: #666; margin-left: 6px; }
+.row { display: grid; grid-template-columns: 28px 52px 1fr 64px 16px; gap: 6px; align-items: center; margin-bottom: 6px; }
+.slot { font-weight: 700; }
+.gm { width: 100%; padding: 6px; text-align: center; }
+.box { position: relative; }
+.box input { width: 100%; padding: 6px; box-sizing: border-box; }
+.picked { background: #eef6ee; }
+.list { position: absolute; z-index: 5; left: 0; right: 0; margin: 2px 0 0; padding: 0; list-style: none; background: #fff; border: 1px solid #99a; border-radius: 6px; max-height: 240px; overflow: auto; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15); }
+.list li { padding: 6px 8px; cursor: pointer; display: flex; justify-content: space-between; }
+.list li span { color: #666; }
+.active { background: #dce8fb; }
+.fixed { padding: 6px; }
+.college { color: #555; font-size: 0.85rem; }
+.warn { color: #b45309; font-weight: 700; cursor: help; }
+.save { margin-top: 6px; }
+.ok { color: #166534; margin: 6px 0 0; }
+.error { color: #b91c1c; margin: 6px 0 0; }
+.fallback { width: 100%; font-family: monospace; margin-bottom: 12px; }
+.gate { max-width: 360px; margin: 14vh auto; padding: 16px; text-align: center; }
+.gate form { display: flex; flex-direction: column; gap: 10px; }
+.gate input { padding: 10px; font-size: 1.4rem; text-align: center; letter-spacing: 0.4em; }

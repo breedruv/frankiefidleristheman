@@ -1415,3 +1415,5 @@ GRANT ALL ON fantasy_lineup_proposals TO service_role;
 
 
 
+
+-- Commissioner lineup page lock and save functions: see db/commissioner-lineups.sql (apply separately).

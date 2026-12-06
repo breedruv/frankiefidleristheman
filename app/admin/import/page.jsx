@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import CsvTemplateDownloads from "../../components/CsvTemplateDownloads";
 import { FANTASY_CSV_TABLES } from "../../../lib/fantasyCsv";
 import { supabase, hasSupabase } from "../../../lib/supabase";
+import { currentMember } from "../../../lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -179,6 +180,8 @@ const collectFileEntries = async (formData) => {
 
 async function importCsv(formData) {
   "use server";
+  // Server Actions are public endpoints; never rely on the proxy alone.
+  if (!await currentMember()) redirect("/login");
   if (!hasSupabase || !supabase) {
     redirect("/admin/import?status=error&message=Supabase%20is%20not%20configured.");
   }
@@ -233,6 +236,8 @@ async function importCsv(formData) {
 
 async function previewCsv(formData) {
   "use server";
+  // Server Actions are public endpoints; never rely on the proxy alone.
+  if (!await currentMember()) redirect("/login");
   if (!hasSupabase || !supabase) {
     redirect("/admin/import?status=error&message=Supabase%20is%20not%20configured.");
   }

@@ -58,3 +58,12 @@ test('proxy skips session verification only for public API reads', () => {
   assert.equal(shouldVerifyUserInProxy('/draft/board', 'GET', requiresMember('/draft/board', 'GET', true)), true);
   assert.equal(shouldVerifyUserInProxy('/api/player-detail', 'GET', requiresMember('/api/player-detail', 'GET', true)), true);
 });
+
+test('only the exact commissioner path skips the member gate, for every method and privacy mode', () => {
+  for (const restricted of [false, true]) {
+    for (const method of ['GET', 'POST']) assert.equal(requiresMember('/commissioner', method, restricted), false);
+    for (const path of ['/commissioner/', '/commissioner/x', '/commissionerx', '/api/commissioner', '/matchup', '/admin/weeks']) {
+      assert.equal(requiresMember(path, 'POST', restricted), true);
+    }
+  }
+});
