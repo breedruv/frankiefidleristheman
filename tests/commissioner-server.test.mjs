@@ -70,7 +70,7 @@ function tablesFixture() {
     fantasy_teams: Array.from({ length: 8 }, (_, i) => ({ fantasy_team_id: i + 1, short_code: ['AS', 'BJ', 'SL', 'MB', 'John B', 'DD', 'Len', 'Brandon'][i], name: `Team ${i + 1}` })),
     draft_selections: SLOTS.map((s, i) => ({ season: 2026, pick_number: i + 1, player_id: i + 1, team_code: 'A/S', player_name: `Player ${i + 1}`, drafted_position: s.letter })),
     // Profile and height disagree with the drafted position on purpose: only the drafted position counts.
-    players: SLOTS.map((s, i) => ({ player_id: i + 1, team_id: 10, position: i === 1 ? 'G' : s.letter, height: i === 1 ? 84 : 78 })),
+    players: SLOTS.map((s, i) => ({ player_id: i + 1, team_id: 10, first_name: 'First', last_name: i === 0 ? 'Smith Jr.' : `Last${i + 1}`, position: i === 1 ? 'G' : s.letter, height: i === 1 ? 84 : 78 })),
     player_source_listings: [{ player_id: 2, season: 2027, position: 'C', height_in: 86 }],
     teams: [{ team_id: 10, abbreviation: 'TEST' }],
     fantasy_lineups: [{ ...window, fantasy_team_id: 1, created_at: version, ...Object.fromEntries(SLOTS.flatMap((s, i) => [[`${s.column}_id`, i + 1], [`${s.column}_game_id`, null]])) }],
@@ -112,6 +112,7 @@ test('member and token loaders retain all teams, eligibility comes from the draf
     assert.deepEqual(loaded.games.map((g) => g.game_id), [101]);
     const roster = loaded.teams[0].roster;
     // Drafted position only: player 2 (drafted F) is not made a C or G by profile or height.
+    assert.equal(roster.find((p) => p.playerId === 1).lastName, 'Smith'); // sheet shows last names without Jr.
     assert.deepEqual([...roster.find((p) => p.playerId === 2).letters], ['F']);
     assert.deepEqual([...roster.find((p) => p.playerId === 3).letters], ['F']);
     assert.equal(loaded.teams[0].version, version);

@@ -162,7 +162,8 @@ export default function CommissionerClient({ data, weeks, viewer }) {
 
   const savedRows = (team) => (team.saved ? team.slots.map((s) => {
     const p = team.roster.find((r) => r.playerId === s.playerId);
-    return { gm: s.gm ?? "", player: p?.name ?? "", college: p?.college ?? "" };
+    // The league sheet uses last names only.
+    return { gm: s.gm ?? "", player: p?.lastName ?? p?.name ?? "", college: p?.college ?? "" };
   }) : []);
   // The export always comes from the saved lineups in the latest server data.
   const exportGrid = () => {

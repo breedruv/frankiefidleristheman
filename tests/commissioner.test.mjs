@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { commissionerConfig, issueToken, pinMatches, verifyToken } from '../lib/commissionerToken.mjs';
 import { effectiveOwners, offPoolMoves } from '../lib/effectiveRoster.mjs';
-import { easternDay, gmForGame, gamesInWindow, draftedLetters, parseGm, resolveGame, validateLineup } from '../lib/lineupRules.mjs';
+import { easternDay, gmForGame, gamesInWindow, draftedLetters, parseGm, resolveGame, sheetLastName, validateLineup } from '../lib/lineupRules.mjs';
 import { firstTipOff, lockState } from '../lib/windowLock.mjs';
 import { buildGrid, toHtml, toTsv } from '../lib/lineupGrid.mjs';
 
@@ -235,4 +235,17 @@ test('xlsx merges and cells sit where the workbook has them (B31:AA51)', async (
   assert.ok(xml.includes('<row r="51">'));
   const bytes = await buildXlsx(grid, 'uint8array');
   assert.equal(bytes[0], 0x50); assert.equal(bytes[1], 0x4b); // zip signature
+});
+
+test('the sheet shows last names only, without suffixes', () => {
+  const cases = [
+    ['Thomas Jr.', 'Dedan Thomas Jr.', 'Thomas'], ['Branch III', 'Bruce Branch III', 'Branch'], ['West Jr', '', 'West'],
+    ['Riley IV', '', 'Riley'], ['Ngongba II', '', 'Ngongba'], ['De Ridder', 'Thijs De Ridder', 'De Ridder'],
+    ['Kaufman-Renn', '', 'Kaufman-Renn'], ['Vokietaitis', '', 'Vokietaitis'], ['Boumtje Boumtje', '', 'Boumtje Boumtje'],
+    [null, 'Tre Singleton', 'Singleton'], ['', 'Thijs De Ridder', 'De Ridder'], [null, 'Madonna', 'Madonna'], ['V', '', 'V']
+  ];
+  for (const [last, full, want] of cases) {
+    // With only a full name, everything after the first word is the last name ("De Ridder"); the players table has it split.
+    assert.equal(sheetLastName(last, full), want, `${last} / ${full}`);
+  }
 });
