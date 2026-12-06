@@ -217,6 +217,7 @@ export default function CommissionerClient({ data, weeks, viewer }) {
     <div className={styles.page}>
       <header className={styles.head}>
         <h1>Lineup entry</h1>
+        <button type="button" className={styles.download} onClick={downloadExcel} disabled={pending}>Download for Excel</button>
         <label>Week
           <select value={`${window.season_type}:${window.week}`} onChange={(e) => { const [type, week] = e.target.value.split(":"); router.push(`/commissioner?type=${type}&week=${week}`); }}>
             {weeks.map((w) => <option key={`${w.season_type}:${w.week}`} value={`${w.season_type}:${w.week}`}>{w.label} ({w.start_date} to {w.end_date})</option>)}
@@ -227,7 +228,6 @@ export default function CommissionerClient({ data, weeks, viewer }) {
       {locked ? <p className={styles.locked} role="status">Locked ({lock.reason === "manual" ? "by button" : "first tip-off"}). Lineups here are read-only; you can still download them.</p>
         : <p className={styles.note}>Locks automatically at the first tip-off of any saved lineup player{data.cutoff ? ` (currently ${new Date(data.cutoff).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" })} ET)` : ""}.</p>}
       <div className={styles.tools}>
-        <button type="button" onClick={downloadExcel} disabled={pending}>Download for Excel</button>
         <button type="button" onClick={copyAll} disabled={pending} className={styles.secondary}>Copy as text</button>
         {locked ? null : <button type="button" onClick={lockNow} disabled={pending}>Lock week</button>}
         {missing.length ? <span className={styles.note}>Not saved yet: {missing.join(", ")}</span> : null}

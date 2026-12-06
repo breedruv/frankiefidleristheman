@@ -227,11 +227,12 @@ test('xlsx merges and cells sit where the workbook has them (B31:AA51)', async (
     assert.ok(merges.includes(m), `missing merge ${m}`);
   }
   assert.equal(merges.length, 8 + 7 * 8 + 2);
-  assert.ok(xml.includes('<c r="B31" t="inlineStr"><is><t>1 AS</t></is></c>'));
+  assert.ok(xml.includes('<c r="B31" s="1" t="inlineStr"><is><t>1 AS</t></is></c>')); // team name centered
+  assert.ok(xml.includes('<c r="V42" s="1" t="inlineStr"><is><t>8 Brandon</t></is></c>'));
   assert.ok(xml.includes('<c r="D33" t="inlineStr"><is><t>AS0</t></is></c>'));
   assert.ok(xml.includes('<c r="C34"><v>2</v></c>')); // gm 2 is a number, like the workbook
   assert.ok(xml.includes('<c r="F38" t="inlineStr"><is><t>a</t></is></c>') && xml.includes('<c r="G38"><v>0</v></c>'));
-  assert.ok(xml.includes('<c r="B42" t="inlineStr"><is><t>5 John B</t></is></c>'));
+  assert.ok(xml.includes('<c r="B42" s="1" t="inlineStr"><is><t>5 John B</t></is></c>'));
   assert.ok(xml.includes('<row r="51">'));
   const bytes = await buildXlsx(grid, 'uint8array');
   assert.equal(bytes[0], 0x50); assert.equal(bytes[1], 0x4b); // zip signature

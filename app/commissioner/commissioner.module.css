@@ -46,3 +46,5 @@
 .stale button { margin-left: 6px; padding: 2px 8px; font-size: 0.8rem; cursor: pointer; background: transparent; color: #fbbf24; border: 1px solid #fbbf24; border-radius: 4px; font-weight: 400; }
 .none { position: absolute; z-index: 5; left: 0; right: 0; margin: 2px 0 0; padding: 7px 9px; background: #0d1b27; color: var(--muted); border: 1px solid var(--border); border-radius: 6px; font-size: 0.9rem; }
 .tools .secondary { background: transparent; color: var(--accent-2); border: 1px solid var(--accent-2); }
+.head .download { margin-left: auto; padding: 10px 18px; background: var(--accent-2); color: #10202d; font-weight: 700; border: 0; border-radius: 6px; cursor: pointer; }
+.head .download:disabled { opacity: 0.5; cursor: default; }
