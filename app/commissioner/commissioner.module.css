@@ -1,37 +1,43 @@
-.page { max-width: 1100px; margin: 0 auto; padding: 16px; }
+/* Uses the site's theme variables (dark theme) so text always contrasts with its background. */
+.page { max-width: 1100px; margin: 0 auto; padding: 16px; color: var(--ink); }
 .head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
-.head h1 { margin: 0; font-size: 1.4rem; }
-.head label { display: flex; gap: 8px; align-items: center; }
-.head select { max-width: 70vw; padding: 6px; }
-.tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; }
-.tools button, .save, .gate button { padding: 8px 14px; border: 1px solid #1f3a5f; background: #1f3a5f; color: #fff; border-radius: 6px; cursor: pointer; }
-.tools button:disabled, .save:disabled { opacity: 0.6; cursor: default; }
-.note { color: #555; font-size: 0.9rem; margin: 8px 0; }
-.locked { background: #fff4d6; border: 1px solid #e0b84a; padding: 8px 12px; border-radius: 6px; }
-.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; margin-bottom: 14px; }
-.sub { font-size: 1.05rem; margin: 18px 0 8px; }
-.card { border: 1px solid #ccd3dc; border-radius: 8px; padding: 12px; background: #fff; }
-.card h3 { margin: 0 0 8px; font-size: 1.05rem; }
-.card h3 small { font-weight: normal; color: #666; margin-left: 6px; }
-.row { display: grid; grid-template-columns: 28px 52px 1fr 64px 16px; gap: 6px; align-items: center; margin-bottom: 6px; }
-.slot { font-weight: 700; }
-.gm { width: 100%; padding: 6px; text-align: center; }
+.head h1 { margin: 0; font-size: 1.4rem; color: var(--ink); }
+.head label { display: flex; gap: 8px; align-items: center; color: var(--ink); }
+.head select { max-width: 70vw; padding: 6px; background: #0d1b27; color: var(--ink); border: 1px solid var(--border); border-radius: 6px; }
+.tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; color: var(--ink); }
+.tools button, .save, .gate button, .head button { padding: 8px 14px; border: 0; background: var(--accent-2); color: #10202d; font-weight: 700; border-radius: 6px; cursor: pointer; }
+.tools button:hover, .save:hover, .gate button:hover { filter: brightness(1.1); }
+.tools button:disabled, .save:disabled { opacity: 0.5; cursor: default; }
+.note { color: var(--muted); font-size: 0.9rem; margin: 8px 0; }
+.locked { background: #3b2f10; color: #ffe2a0; border: 1px solid #a37d20; padding: 8px 12px; border-radius: 6px; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.sub { font-size: 1.05rem; margin: 18px 0 8px; color: var(--ink); }
+.card { border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: var(--card); color: var(--ink); }
+.card h3 { margin: 0 0 8px; font-size: 1.05rem; color: var(--ink); }
+.card h3 small { font-weight: normal; color: var(--muted); margin-left: 6px; }
+.row { display: grid; grid-template-columns: 30px 52px 1fr 64px 16px; gap: 6px; align-items: center; margin-bottom: 6px; }
+.slot { font-weight: 700; color: var(--accent-2); }
+.gm, .box input { padding: 6px; background: #0d1b27; color: var(--ink); border: 1px solid var(--border); border-radius: 6px; font-size: 0.95rem; }
+.gm { width: 100%; text-align: center; }
+.gm:disabled { opacity: 1; background: transparent; border-color: transparent; color: var(--muted); }
+.gm::placeholder, .box input::placeholder { color: var(--muted); }
 .box { position: relative; }
-.box input { width: 100%; padding: 6px; box-sizing: border-box; }
-.picked { background: #eef6ee; }
-.list { position: absolute; z-index: 5; left: 0; right: 0; margin: 2px 0 0; padding: 0; list-style: none; background: #fff; border: 1px solid #99a; border-radius: 6px; max-height: 240px; overflow: auto; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15); }
-.list li { padding: 6px 8px; cursor: pointer; display: flex; justify-content: space-between; }
-.list li span { color: #666; }
-.active { background: #dce8fb; }
-.fixed { padding: 6px; }
-.college { color: #555; font-size: 0.85rem; }
-.warn { color: #b45309; font-weight: 700; cursor: help; }
+.box input { width: 100%; }
+.box input:focus, .gm:focus { outline: 2px solid var(--accent-2); outline-offset: 0; }
+.picked { background: #12362f !important; border-color: var(--accent-2) !important; }
+.list { position: absolute; z-index: 5; left: 0; right: 0; margin: 2px 0 0; padding: 0; list-style: none; background: #0d1b27; color: var(--ink); border: 1px solid var(--accent-2); border-radius: 6px; max-height: 260px; overflow: auto; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5); }
+.list li { padding: 7px 22px 7px 9px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+.list li span { color: var(--muted); }
+.list li:hover, .active { background: #1d4f5c; }
+.fixed { padding: 6px; color: var(--ink); }
+.college { color: var(--muted); font-size: 0.85rem; }
+.warn { color: #fbbf24; font-weight: 700; cursor: help; }
 .save { margin-top: 6px; }
-.ok { color: #166534; margin: 6px 0 0; }
-.error { color: #b91c1c; margin: 6px 0 0; }
-.fallback { width: 100%; font-family: monospace; margin-bottom: 12px; }
-.gate { max-width: 360px; margin: 14vh auto; padding: 16px; text-align: center; }
+.ok { color: #6ee7a0; margin: 6px 0 0; }
+.error { color: #ff9a9a; margin: 6px 0 0; }
+.fallback { width: 100%; font-family: monospace; margin-bottom: 12px; background: #0d1b27; color: var(--ink); border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
+.gate { max-width: 360px; margin: 14vh auto; padding: 16px; text-align: center; color: var(--ink); }
 .gate form { display: flex; flex-direction: column; gap: 10px; }
-.gate input { padding: 10px; font-size: 1.4rem; text-align: center; letter-spacing: 0.4em; }
-.stale { grid-column: 1 / -1; font-size: 0.8rem; color: #b45309; }
-.stale button { margin-left: 6px; padding: 2px 8px; font-size: 0.8rem; cursor: pointer; }
+.gate input { padding: 10px; font-size: 1.4rem; text-align: center; letter-spacing: 0.4em; background: #0d1b27; color: var(--ink); border: 1px solid var(--border); border-radius: 6px; }
+.stale { grid-column: 1 / -1; font-size: 0.8rem; color: #fbbf24; }
+.stale button { margin-left: 6px; padding: 2px 8px; font-size: 0.8rem; cursor: pointer; background: transparent; color: #fbbf24; border: 1px solid #fbbf24; border-radius: 4px; font-weight: 400; }
