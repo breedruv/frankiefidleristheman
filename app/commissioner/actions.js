@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { commissionerAccess, endCommissionerSession, startCommissionerSession } from "../../lib/commissionerAuth";
-import { FANTASY_SEASON, loadWindow } from "../../lib/commissionerData";
+import { FANTASY_SEASON, loadRosterSheet, loadWindow } from "../../lib/commissionerData";
 import { validateLineup } from "../../lib/lineupRules.mjs";
 import { supabase, hasSupabase } from "../../lib/supabase";
 
@@ -77,4 +77,10 @@ export async function saveTeamLineup({ seasonType, week, teamId, version, entrie
   }
   refresh();
   return { ok: true, version: result.version };
+}
+
+/** Rosters (with trades) for the workbook's Rosters sheet download. Read-only. */
+export async function getRosterSheet() {
+  if (!(await commissionerAccess()) || !hasSupabase) return { error: "Not allowed." };
+  try { return { teams: await loadRosterSheet() }; } catch { return { error: "Could not load the rosters." }; }
 }

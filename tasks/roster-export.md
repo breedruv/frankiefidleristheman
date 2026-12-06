@@ -1,6 +1,6 @@
 # Rosters sheet export from the database
 
-Status: plan, awaiting Andrew's approval. Builder: Claude. Reviewer: Codex (plan check first).
+Status: built on branch `export-formatting` (2026-12-05), awaiting Andrew's Excel check and Codex review. Builder: Claude. Reviewer: Codex (plan check first).
 Decision (2026-12-05): the workbook's `Rosters` sheet is filled from the DB rosters, including trades, instead of retyping.
 
 ## What the sheet looks like now (from `Preaseason Tournament Game 1 - Lineups(1).xls`, sheet `Rosters`)
@@ -32,3 +32,12 @@ One download that fills C4:J24 (and the Trades rows) from the database, with the
 4. Trades rows: list each trade as text (`Last: BJ -> AS`), or leave blank because the traded players already move columns?
 5. Where should the download live: `/commissioner`, Admin, or both?
 6. Should a traded player appear in the new team's column immediately, even before the trade is effective for lineups?
+
+## Andrew's answers (2026-12-05)
+1. Keep `<round> - <Last> - <College>` (franchise pick shown as `F`).
+2. Supplemental (rounds 13-17 in the database; Andrew called them 14-18) show the position they were picked as, then Last and College. A traded-in player is listed below, in the receiving team's Trades rows, in that same position format. The original team's cell is marked out with a line (strikethrough).
+3. Supplemental rounds are the last five picks per team; each shows the position it was picked at. Franchise (round 0) sits first in its position group; groups are ordered by round.
+4. Trades rows stay blank until there is a trade.
+5. The download lives only on `/commissioner` ("Download rosters").
+
+Implementation notes: range B3:J29 of the `Rosters` sheet; the K column notes and rule text are outside the range. More than 3/5/5/5 players in a group, or more than 4 players traded in, shows an error instead of dropping players. Trades count as of today (not per scoring window).

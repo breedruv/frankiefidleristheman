@@ -244,8 +244,8 @@ test('xlsx merges and cells sit where the workbook has them (B31:AA51)', async (
   assert.ok(xml.includes('<row r="51"'));
   const styles = stylesXml();
   const xfCount = Number(styles.match(/<cellXfs count="(\d+)"/)[1]);
-  assert.equal(xfCount, LINEUP_STYLES.xfs.length);
-  assert.ok(LINEUP_STYLES.grid.length === 21 && LINEUP_STYLES.grid.every((row) => row.length === 26 && row.every((i) => i >= 0 && i < xfCount)));
+  assert.equal(xfCount, LINEUP_STYLES.xfs.length * 2); // plus struck-through twins (used by the Rosters sheet)
+  assert.ok(LINEUP_STYLES.grid.length === 21 && LINEUP_STYLES.grid.every((row) => row.length === 26 && row.every((i) => i >= 0 && i < LINEUP_STYLES.xfs.length)));
   assert.match(styles, /<border><left style="medium"><color rgb="FF000000"\/><\/left>/);
   assert.match(styles, /<name val="Marlett"\/><charset val="2"\/>/); // the "a" in the Total row
   const bytes = await buildXlsx(grid, 'uint8array');
@@ -272,4 +272,55 @@ test('a saved game that does not involve the player college never sets the lock 
   assert.equal(firstTipOff([{ center_id: 1, center_game_id: 9 }], college, [foreign, mine]), null);
   assert.equal(firstTipOff([{ center_id: 1, center_game_id: 8 }], college, [foreign, mine]), '2026-12-02T00:00:00.000Z');
   assert.equal(firstTipOff([{ center_id: 1, center_game_id: null }], college, [foreign, mine]), '2026-12-02T00:00:00.000Z');
+});
+
+import { buildRosterGrid } from '../lib/rosterGrid.mjs';
+import { ROSTER_LAYOUT } from '../lib/lineupXlsx.mjs';
+import { ROSTER_STYLES } from '../lib/rosterStyles.mjs';
+
+function rosterTeam(number, code, over = {}) {
+  const drafted = [
+    { round: 0, position: 'C', last: 'Vokietaitis', college: 'TEX' }, { round: 9, position: 'C', last: 'Condon', college: 'UF' }, { round: 12, position: 'C', last: 'Ratliff', college: 'USC' },
+    ...[2, 4, 5, 8, 10].map((round) => ({ round, position: 'F', last: `F${round}`, college: 'X' })),
+    ...[1, 3, 6, 7, 11].map((round) => ({ round, position: 'G', last: `G${round}`, college: 'X' })),
+    ...[13, 14, 15, 16, 17].map((round, i) => ({ round, position: 'FGCGF'[i], last: `S${round}`, college: 'X' }))
+  ].map((p) => ({ ...p, traded: false }));
+  return { number, code, drafted: over.drafted ?? drafted, tradedIn: over.tradedIn ?? [] };
+}
+
+test('rosters grid: rounds, franchise, supplemental positions, blanks and labels', () => {
+  const teams = Array.from({ length: 8 }, (_, i) => rosterTeam(i + 1, `T${i + 1}`));
+  const grid = buildRosterGrid(teams);
+  assert.equal(grid.length, 27); assert.ok(grid.every((row) => row.length === 9));
+  assert.deepEqual(grid.map((row) => row[0].text).filter(Boolean), ['Owner', 'C', 'C', 'C', 'F', 'F', 'F', 'F', 'F', 'G', 'G', 'G', 'G', 'G', 'SUPP', 'SUPP', 'SUPP', 'SUPP', 'SUPP', 'Trades', 'Trades', 'Trades', 'Trades']);
+  assert.equal(grid[0][1].text, 'T1'); assert.equal(grid[0][8].text, 'T8');
+  assert.equal(grid[1][1].text, 'F - Vokietaitis - TEX'); // franchise pick first
+  assert.equal(grid[2][1].text, '9 - Condon - UF');
+  assert.equal(grid[5][1].text, '2 - F2 - X'); assert.equal(grid[9][1].text, '10 - F10 - X'); // ordered by round
+  assert.equal(grid[11][1].text, '1 - G1 - X');
+  assert.equal(grid[17][1].text, 'F - S13 - X'); assert.equal(grid[18][1].text, 'G - S14 - X'); // supplemental: position, not round
+  assert.equal(grid[4][1].text, ''); assert.equal(grid[16][1].text, '');
+  assert.ok(grid.slice(23).every((row) => row.slice(1).every((cell) => cell.text === ''))); // Trades stay blank without trades
+  assert.ok(grid.flat().every((cell) => !cell.strike));
+});
+
+test('rosters grid: a traded player is struck through at home and listed under Trades for the new team', () => {
+  const home = rosterTeam(1, 'AS'); home.drafted[1].traded = true;
+  const gets = rosterTeam(2, 'BJ', { tradedIn: [{ position: 'C', last: 'Condon', college: 'UF' }] });
+  const grid = buildRosterGrid([home, gets, ...Array.from({ length: 6 }, (_, i) => rosterTeam(i + 3, `T${i + 3}`))]);
+  assert.equal(grid[2][1].text, '9 - Condon - UF'); assert.equal(grid[2][1].strike, true);
+  assert.equal(grid[23][2].text, 'C - Condon - UF'); assert.ok(!grid[23][2].strike);
+  const xml = sheetXml(grid, ROSTER_LAYOUT).xml;
+  const struck = Number(xml.match(/<c r="C5" s="(\d+)"/)[1]);
+  assert.ok(struck >= ROSTER_STYLES.xfs.length, 'struck cell uses the struck-through twin format');
+  assert.ok(stylesXml(ROSTER_STYLES).includes('<strike/>'));
+  assert.match(xml, /<c r="B3" s="\d+" t="inlineStr"><is><t>Owner<\/t>/);
+  assert.equal(xml.match(/<c r=/g).length, 27 * 9);
+});
+
+test('rosters grid refuses to drop players when a group overflows', () => {
+  const team = rosterTeam(1, 'AS'); team.drafted.push({ round: 3, position: 'C', last: 'Extra', college: 'X', traded: false });
+  assert.throws(() => buildRosterGrid([team]), /AS has 4 players for the C rows/);
+  const many = rosterTeam(1, 'AS', { tradedIn: Array.from({ length: 5 }, () => ({ position: 'G', last: 'Z', college: 'X' })) });
+  assert.throws(() => buildRosterGrid([many]), /Trades rows/);
 });

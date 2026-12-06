@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { leaveCommissioner, lockWindow, saveTeamLineup } from "./actions";
+import { getRosterSheet, leaveCommissioner, lockWindow, saveTeamLineup } from "./actions";
 import { SLOTS } from "../../lib/lineupRules.mjs";
 import { buildGrid, toHtml, toTsv } from "../../lib/lineupGrid.mjs";
-import { buildXlsx } from "../../lib/lineupXlsx.mjs";
+import { buildXlsx, ROSTER_LAYOUT } from "../../lib/lineupXlsx.mjs";
+import { buildRosterGrid } from "../../lib/rosterGrid.mjs";
 import styles from "./commissioner.module.css";
 
 const norm = (text) => text.toLowerCase().replace(/[^a-z0-9 ]/g, "");
@@ -186,6 +187,23 @@ export default function CommissionerClient({ data, weeks, viewer }) {
     setCopyText(null);
     setStatus("Downloaded. Open it, select B31 to AA51, Copy, then click B31 in the league workbook and Paste.");
   };
+  // The Rosters sheet comes from the database (trades included), not from this week's lineups.
+  const downloadRosters = () => start(async () => {
+    const result = await getRosterSheet();
+    if (!result.teams) { setStatus(result.error); return; }
+    let grid;
+    try { grid = buildRosterGrid(result.teams); } catch (error) { setStatus(error.message); return; }
+    const blob = await buildXlsx(grid, "blob", ROSTER_LAYOUT);
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "Rosters.xlsx";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    setCopyText(null);
+    setStatus("Downloaded. Open it, select B3 to J29, Copy, then click B3 on the Rosters sheet of the league workbook and Paste.");
+  });
   const copyAll = async () => {
     const grid = exportGrid();
     if (!grid) return;
@@ -229,6 +247,7 @@ export default function CommissionerClient({ data, weeks, viewer }) {
         : <p className={styles.note}>Locks automatically at the first tip-off of any saved lineup player{data.cutoff ? ` (currently ${new Date(data.cutoff).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" })} ET)` : ""}.</p>}
       <div className={styles.tools}>
         <button type="button" onClick={copyAll} disabled={pending} className={styles.secondary}>Copy as text</button>
+        <button type="button" onClick={downloadRosters} disabled={pending} className={styles.secondary}>Download rosters</button>
         {locked ? null : <button type="button" onClick={lockNow} disabled={pending}>Lock week</button>}
         {missing.length ? <span className={styles.note}>Not saved yet: {missing.join(", ")}</span> : null}
         {status ? <span role="status">{status}</span> : null}
