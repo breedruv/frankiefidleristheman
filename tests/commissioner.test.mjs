@@ -213,7 +213,8 @@ test('off-pool moves are reported, never applied', () => {
   assert.deepEqual(offPoolMoves(picks, moves).map((m) => m.id), [2]);
 });
 
-import { buildXlsx, columnName, sheetXml } from '../lib/lineupXlsx.mjs';
+import { buildXlsx, columnName, sheetXml, stylesXml } from '../lib/lineupXlsx.mjs';
+import { LINEUP_STYLES } from '../lib/lineupStyles.mjs';
 
 test('column names', () => {
   assert.deepEqual([0, 1, 7, 15, 21, 26, 27].map(columnName), ['A', 'B', 'H', 'P', 'V', 'AA', 'AB']);
@@ -227,13 +228,26 @@ test('xlsx merges and cells sit where the workbook has them (B31:AA51)', async (
     assert.ok(merges.includes(m), `missing merge ${m}`);
   }
   assert.equal(merges.length, 8 + 7 * 8 + 2);
-  assert.ok(xml.includes('<c r="B31" s="1" t="inlineStr"><is><t>1 AS</t></is></c>')); // team name centered
-  assert.ok(xml.includes('<c r="V42" s="1" t="inlineStr"><is><t>8 Brandon</t></is></c>'));
-  assert.ok(xml.includes('<c r="D33" t="inlineStr"><is><t>AS0</t></is></c>'));
-  assert.ok(xml.includes('<c r="C34"><v>2</v></c>')); // gm 2 is a number, like the workbook
-  assert.ok(xml.includes('<c r="F38" t="inlineStr"><is><t>a</t></is></c>') && xml.includes('<c r="G38"><v>0</v></c>'));
-  assert.ok(xml.includes('<c r="B42" s="1" t="inlineStr"><is><t>5 John B</t></is></c>'));
-  assert.ok(xml.includes('<row r="51">'));
+  const style = (address) => xml.match(new RegExp(`<c r="${address}" s="(\\d+)"`))?.[1];
+  assert.ok(xml.includes('t="inlineStr"><is><t>1 AS</t></is></c>') && xml.includes('<c r="B31" s="'));
+  assert.ok(xml.includes('<is><t>8 Brandon</t></is></c>') && xml.includes('<c r="V42" s="'));
+  assert.match(xml, /<c r="D33" s="\d+" t="inlineStr"><is><t>AS0<\/t><\/is><\/c>/);
+  assert.match(xml, /<c r="C34" s="\d+"><v>2<\/v><\/c>/); // gm 2 is a number, like the workbook
+  assert.match(xml, /<c r="F38" s="\d+" t="inlineStr"><is><t>a<\/t><\/is><\/c>/);
+  assert.match(xml, /<c r="G38" s="\d+"><f>SUM\(G33:G37\)<\/f><v>0<\/v><\/c>/); // the workbook's Total formula
+  assert.match(xml, /<c r="G49" s="\d+"><f>SUM\(G44:G48\)<\/f>/);
+  assert.match(xml, /<c r="AA49" s="\d+"><f>SUM\(AA44:AA48\)<\/f>/);
+  assert.match(xml, /<c r="N35" s="\d+"\/>/); // the gap columns are written blank with their formatting
+  assert.notEqual(style('B31'), style('B33'), 'header and slot rows are formatted differently');
+  assert.equal(xml.match(/<c r=/g).length, 21 * 26, 'every cell of B31:AA51 is written');
+  assert.ok(xml.includes('<c r="B42" s="') && xml.includes('<is><t>5 John B</t></is>'));
+  assert.ok(xml.includes('<row r="51"'));
+  const styles = stylesXml();
+  const xfCount = Number(styles.match(/<cellXfs count="(\d+)"/)[1]);
+  assert.equal(xfCount, LINEUP_STYLES.xfs.length);
+  assert.ok(LINEUP_STYLES.grid.length === 21 && LINEUP_STYLES.grid.every((row) => row.length === 26 && row.every((i) => i >= 0 && i < xfCount)));
+  assert.match(styles, /<border><left style="medium"><color rgb="FF000000"\/><\/left>/);
+  assert.match(styles, /<name val="Marlett"\/><charset val="2"\/>/); // the "a" in the Total row
   const bytes = await buildXlsx(grid, 'uint8array');
   assert.equal(bytes[0], 0x50); assert.equal(bytes[1], 0x4b); // zip signature
 });

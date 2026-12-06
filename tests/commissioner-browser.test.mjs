@@ -373,9 +373,13 @@ test('commissioner component in a real isolated browser', { timeout: 90000 }, as
           const doc = new DOMParser().parseFromString(source, 'application/xml');
           if (doc.querySelector('parsererror')) throw new Error('Malformed worksheet XML');
           return {
-            cells: Object.fromEntries([...doc.querySelectorAll('c')].map((c) => [c.getAttribute('r'), {
-              text: c.textContent, style: c.getAttribute('s'), type: c.getAttribute('t')
-            }])),
+            all: [...doc.querySelectorAll('c')].map((c) => c.getAttribute('s')),
+            cells: Object.fromEntries([...doc.querySelectorAll('c')]
+              .filter((c) => c.querySelector('v, t'))
+              .map((c) => [c.getAttribute('r'), {
+                text: c.querySelector('v, t').textContent, style: c.getAttribute('s'), type: c.getAttribute('t'),
+                formula: c.querySelector('f')?.textContent
+              }])),
             merges: [...doc.querySelectorAll('mergeCell')].map((m) => m.getAttribute('ref'))
           };
         }, worksheet);
@@ -388,7 +392,7 @@ test('commissioner component in a real isolated browser', { timeout: 90000 }, as
           ][index % 4];
           expectedMerges.push(`${first}${start}:${last}${start}`);
           assert.equal(parsed.cells[`${first}${start}`].text, `${index + 1} ${team.code}`);
-          assert.equal(parsed.cells[`${first}${start}`].style, '1');
+          assert.ok(parsed.cells[`${first}${start}`].style !== null, 'team header carries the workbook formatting');
           [2, 3, 4, 5, 6, 8, 9].forEach((offset, slot) => {
             const row = start + offset;
             expectedMerges.push(`${player}${row}:${playerEnd}${row}`);
@@ -400,6 +404,7 @@ test('commissioner component in a real isolated browser', { timeout: 90000 }, as
           assert.equal(parsed.cells[`${college}${start + 7}`].text, 'a');
           assert.equal(parsed.cells[`${total}${start + 7}`].text, '0');
           assert.equal(parsed.cells[`${total}${start + 7}`].type, null, 'total must be numeric');
+          assert.equal(parsed.cells[`${total}${start + 7}`].formula, `SUM(${total}${start + 2}:${total}${start + 6})`, 'total sums the five starters, as the workbook does');
         });
         assert.equal(parsed.merges.length, 66);
         assert.deepEqual(parsed.merges.sort(), expectedMerges.sort());
@@ -408,7 +413,12 @@ test('commissioner component in a real isolated browser', { timeout: 90000 }, as
           assert.ok(!/^(A|N|O)\d+$/.test(address), `unexpected data in ${address}`);
           assert.ok(Number(address.match(/\d+$/)[0]) >= 31 && Number(address.match(/\d+$/)[0]) <= 51);
         }
-        assert.match(await archive.file('xl/styles.xml').async('string'), /<alignment horizontal="center" vertical="center"\/>/);
+        assert.equal(parsed.all.length, 21 * 26, 'every cell of B31:AA51 is written so its formatting replaces the old one');
+        assert.ok(parsed.all.every((style) => style !== null), 'every cell has a style');
+        const styles = await archive.file('xl/styles.xml').async('string');
+        assert.match(styles, /<alignment horizontal="center" vertical="bottom"\/>/);
+        assert.match(styles, /<border><left style="medium">/);
+        assert.match(styles, /<name val="Arial"\/>/);
       } finally { await page.close(); }
     });
 
