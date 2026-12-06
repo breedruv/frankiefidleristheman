@@ -212,9 +212,10 @@ export default function CommissionerClient({ data, weeks, viewer }) {
         {status ? <span role="status">{status}</span> : null}
       </div>
       {copyText ? <textarea className={styles.fallback} readOnly value={copyText} onFocus={(e) => e.target.select()} rows={8} /> : null}
-      {groups.map(([a, b]) => <div className={styles.pair} key={`${a}-${b}`}>{card(a)}{card(b)}</div>)}
+      {/* Opponents sit side by side in the order [A, B, C, D...], so the 2-column view reads one matchup per row. */}
+      {groups.length ? <div className={styles.grid}>{groups.flat().map(card)}</div> : null}
       {unpaired.length ? <h2 className={styles.sub}>Not paired yet</h2> : null}
-      {unpaired.length ? <div className={styles.pair}>{unpaired.map(card)}</div> : null}
+      {unpaired.length ? <div className={styles.grid}>{unpaired.map(card)}</div> : null}
     </div>
   );
 }
