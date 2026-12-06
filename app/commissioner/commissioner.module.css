@@ -41,3 +41,4 @@
 .gate input { padding: 10px; font-size: 1.4rem; text-align: center; letter-spacing: 0.4em; background: #0d1b27; color: var(--ink); border: 1px solid var(--border); border-radius: 6px; }
 .stale { grid-column: 1 / -1; font-size: 0.8rem; color: #fbbf24; }
 .stale button { margin-left: 6px; padding: 2px 8px; font-size: 0.8rem; cursor: pointer; background: transparent; color: #fbbf24; border: 1px solid #fbbf24; border-radius: 4px; font-weight: 400; }
+.none { position: absolute; z-index: 5; left: 0; right: 0; margin: 2px 0 0; padding: 7px 9px; background: #0d1b27; color: var(--muted); border: 1px solid var(--border); border-radius: 6px; font-size: 0.9rem; }

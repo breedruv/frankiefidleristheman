@@ -8,21 +8,21 @@ import { buildGrid, toHtml, toTsv } from "../../lib/lineupGrid.mjs";
 import styles from "./commissioner.module.css";
 
 const norm = (text) => text.toLowerCase().replace(/[^a-z0-9 ]/g, "");
-const MAX_SHOWN = 8;
+const MAX_SHOWN = 20; // a roster is about 18, so nothing eligible is ever hidden
 
 const toEntries = (team) => team.slots.map((s) => ({ slot: s.slot, playerId: s.playerId, gm: s.gm ?? "", confirmStale: false }));
 
-function PlayerBox({ roster, taken, value, onChange, inputRef, onAdvance }) {
+function PlayerBox({ roster, taken, letter, value, onChange, inputRef, onAdvance }) {
   const [text, setText] = useState(value ? roster.find((p) => p.playerId === value)?.name ?? "" : "");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   // One list drives both what is drawn and what the keys select.
   const shown = useMemo(() => {
     const wanted = norm(text);
-    return roster.filter((p) => !taken.has(p.playerId) && (!wanted || norm(`${p.name} ${p.college}`).includes(wanted)))
+    return roster.filter((p) => !taken.has(p.playerId) && (!letter || p.letters.includes(letter)) && (!wanted || norm(`${p.name} ${p.college}`).includes(wanted)))
       .sort((a, b) => Number(norm(b.name).startsWith(wanted)) - Number(norm(a.name).startsWith(wanted)))
       .slice(0, MAX_SHOWN);
-  }, [roster, taken, text]);
+  }, [roster, taken, letter, text]);
   const highlighted = shown.length ? Math.min(Math.max(active, 0), shown.length - 1) : -1;
   const choose = (player, advance) => {
     setText(player.name);
@@ -49,10 +49,12 @@ function PlayerBox({ roster, taken, value, onChange, inputRef, onAdvance }) {
         className={value ? styles.picked : ""}
         onChange={(e) => { setText(e.target.value); setOpen(true); setActive(0); if (value) onChange(null); }}
         onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 120)} onKeyDown={keyDown} />
+      {open && !value && !shown.length && text ? <p className={styles.none}>No {letter ? `${letter}-eligible ` : ""}player matches</p> : null}
       {open && !value && shown.length ? (
         <ul className={styles.list} role="listbox">
           {shown.map((p, i) => (
             <li key={p.playerId} role="option" aria-selected={i === highlighted} className={i === highlighted ? styles.active : ""}
+              ref={(el) => { if (el && i === highlighted) el.scrollIntoView({ block: "nearest" }); }}
               onMouseDown={(e) => { e.preventDefault(); choose(p, true); }}>
               {p.name} <span>{p.college}</span>
             </li>
@@ -117,7 +119,7 @@ function TeamCard({ team, window, locked, onSaved, onLocked }) {
               value={locked ? (slot.gm ?? "") : entry.gm} disabled={locked}
               onChange={(e) => set(i, { gm: e.target.value, confirmStale: true })} />
             {locked ? <span className={styles.fixed}>{shownPlayer?.name ?? "-"}</span> : (
-              <PlayerBox key={def.slot} roster={team.roster} taken={taken} value={entry.playerId}
+              <PlayerBox key={def.slot} roster={team.roster} taken={taken} letter={def.letter} value={entry.playerId}
                 inputRef={(el) => { refs.current[i] = el; }} onChange={(id) => set(i, { playerId: id })}
                 onAdvance={() => refs.current[i + 1]?.focus()} />
             )}
