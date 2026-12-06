@@ -43,7 +43,7 @@ The task file is the handoff; do not rely on the other tool's chat history. Only
 ## Access and identity
 - Public product name: **Fantasy College Basketball**. Never show "B Town Sparties" to signed-out visitors.
 - Members are Andrew and Sam (Supabase magic link, `app_metadata.member_name`). No public registration. Both are full league administrators and may enter any team's official lineup and the full scoreboard.
-- All writes require a member, enforced on the server.
+- All writes require a member, enforced on the server. One exception: the unlisted `/commissioner` page. A signed-in member, or someone who enters the 4-digit `COMMISSIONER_PIN` (signed cookie, key `COMMISSIONER_SECRET`, 12 hours), may read lineup-entry data, save lineups and lock a scoring window there, and nothing else. The PIN has no brute-force protection by Andrew's choice. Every Server Action must check access itself: the proxy only allows the exact `/commissioner` path.
 - After the draft (`PRE_DRAFT_PRIVATE=false`): the public home is the scoreboard; the draft board is also public and read-only. Player pages, player research, comparison and top 10 lists are member-only. Setup and import tools stay in Admin.
 - Draft mode (`PRE_DRAFT_PRIVATE=true`): signed-out visitors see only `/draft/board` (Draft View and Roster View), read-only, with no sign-in link in its header.
 - Player Focus and Compare sit under a private Draft menu.
@@ -58,9 +58,11 @@ The task file is the handoff; do not rely on the other tool's chat history. Only
 
 ### Lineups
 - Slots: 1 C, 2 F, 2 G, plus Tiebreaker 1 (T1) and Tiebreaker 2 (T2).
-- T1 and T2 are players the team selects, of any eligible position. All seven players are unique.
+- T1 and T2 are players the team selects, of any position. All seven players are unique.
+- C, F and G starters must be players drafted at that position (`draft_selections.drafted_position`: C, F or G). A player's profile or listed positions and height do not widen it. The `/commissioner` page enforces this; the importer and Matchup page only warn.
 - Lineups lock at 1:00 PM Eastern on the day of the scoring window's first tip-off (Christmas Round 1: Nov. 30, 2026 at 1:00 PM).
-- Andrew or Sam, as admins, can still enter or update lineups after the lock.
+- Andrew or Sam, as admins, can still enter or update lineups after the lock (Matchup page, Admin, SQL, importer).
+- The `/commissioner` page has its own permanent lock per scoring window (`fantasy_window_locks`): the "Lock week" button, or automatically at the first tip-off of any player in a saved lineup that window. A locked window is read-only there; corrections go through the back end, and before any manual SQL correction to lineups or games run `SELECT commissioner_sync_all_locks();` so a due lock is recorded first (the importer does this itself). "Download for Excel" exports the saved lineups as an .xlsx in the workbook layout (copy B31:AA51 from it and paste at B31 of the `Scoreboard` sheet); "Copy as text" is secondary.
 - When no game is specified, the player's first game actually played in the window counts. A specified game 2 (or later) means the college team's Nth scheduled game.
 - Andrew imports the league's `.xls` lineup workbook with `python/import_lineups.py` (see `python/README.md`). Its layout stays the same; team blocks move with the yearly numbers.
 

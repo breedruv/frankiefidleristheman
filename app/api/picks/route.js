@@ -1,13 +1,16 @@
 import { getPairById, getPairwiseState, savePick } from "../../../lib/pairwise";
+import { currentMember } from "../../../lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request) {
+  if (!(await currentMember())) return Response.json({ error: "Sign in as Andrew or Sam to continue." }, { status: 401 });
   const includePlayed = new URL(request.url).searchParams.get("include_played") === "1";
   return Response.json(await getPairwiseState(includePlayed));
 }
 
 export async function POST(request) {
+  if (!(await currentMember())) return Response.json({ error: "Sign in as Andrew or Sam to continue." }, { status: 401 });
   try {
     const body = await request.json(); const pair = await getPairById(body.pairId);
     if (!pair) return Response.json({ error: "Comparison not found." }, { status: 404 });

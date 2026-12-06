@@ -1,0 +1,261 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { commissionerConfig, issueToken, pinMatches, verifyToken } from '../lib/commissionerToken.mjs';
+import { effectiveOwners, offPoolMoves } from '../lib/effectiveRoster.mjs';
+import { easternDay, gmForGame, gamesInWindow, draftedLetters, parseGm, resolveGame, sheetLastName, validateLineup } from '../lib/lineupRules.mjs';
+import { firstTipOff, lockState } from '../lib/windowLock.mjs';
+import { buildGrid, toHtml, toTsv } from '../lib/lineupGrid.mjs';
+
+const config = { pin: '1234', secret: 'a-long-signing-secret' };
+
+test('commissioner config needs a 4-digit PIN and a long secret', () => {
+  assert.deepEqual(commissionerConfig({ COMMISSIONER_PIN: '1234', COMMISSIONER_SECRET: 'a-long-signing-secret' }), config);
+  assert.equal(commissionerConfig({ COMMISSIONER_PIN: '12345', COMMISSIONER_SECRET: 'a-long-signing-secret' }), null);
+  assert.equal(commissionerConfig({ COMMISSIONER_PIN: '1234', COMMISSIONER_SECRET: 'short' }), null);
+  assert.equal(commissionerConfig({}), null);
+});
+
+test('PIN comparison', () => {
+  assert.equal(pinMatches(' 1234 ', '1234'), true);
+  assert.equal(pinMatches('1235', '1234'), false);
+  assert.equal(pinMatches(undefined, '1234'), false);
+});
+
+test('tokens verify, expire, and reject tampering and rotation', () => {
+  const now = 1_000_000;
+  const token = issueToken(config, now);
+  assert.equal(verifyToken(token, config, now + 1000), true);
+  assert.equal(verifyToken(token, config, now + 13 * 3600 * 1000), false);
+  assert.equal(verifyToken(token + 'x', config, now), false);
+  assert.equal(verifyToken(token.replace(/^./, (c) => (c === 'a' ? 'b' : 'a')), config, now), false);
+  assert.equal(verifyToken(token, { ...config, pin: '9999' }, now), false);
+  assert.equal(verifyToken(token, { ...config, secret: 'another-long-secret!' }, now), false);
+  assert.equal(verifyToken(token, null, now), false);
+  assert.equal(verifyToken('', config, now), false);
+  assert.equal(verifyToken('a.b.c', config, now), false);
+});
+
+test('effective roster layers trades over draft picks', () => {
+  const teams = [{ fantasy_team_id: 1, short_code: 'AS' }, { fantasy_team_id: 2, short_code: 'BJ' }];
+  const picks = [{ player_id: 10, team_code: 'A/S' }, { player_id: 11, team_code: 'BJ' }, { player_id: 12, team_code: 'BJ' }];
+  const moves = [
+    { id: 2, player_id: 10, to_team_id: 2, move_date: '2026-12-01' },
+    { id: 1, player_id: 10, to_team_id: 1, move_date: '2026-12-01' },
+    { id: 3, player_id: 11, to_team_id: 1, move_date: '2027-01-05' },
+    { id: 4, player_id: 99, to_team_id: 1, move_date: '2026-12-01' },
+    { id: 5, player_id: 12, to_team_id: null, move_date: null }
+  ];
+  const owners = effectiveOwners(picks, moves, teams, '2026-12-06');
+  assert.equal(owners.get(10), 2); // same-day moves apply in id order
+  assert.equal(owners.get(11), 2); // future trade ignored
+  assert.equal(owners.has(99), false); // never drafted
+  assert.equal(owners.has(12), false); // undated release applies
+  assert.equal(effectiveOwners(picks, moves, teams, '2027-01-10').get(11), 1);
+});
+
+test('gm parsing', () => {
+  assert.deepEqual(parseGm(''), { number: null });
+  assert.deepEqual(parseGm(' 2 '), { number: 2 });
+  assert.deepEqual(parseGm('2 (Bay)'), { number: 2 });
+  for (const bad of ['0', '-1', '1.5', 'abc']) assert.ok(parseGm(bad).error);
+});
+
+const games = [
+  { game_id: 3, game_date: '2026-12-02', game_datetime: '2026-12-03T00:00:00Z', home_team_id: 1, away_team_id: 9, status: 'scheduled' },
+  { game_id: 1, game_date: '2026-12-01', game_datetime: '2026-12-01T23:00:00Z', home_team_id: 1, away_team_id: 8, status: 'scheduled' },
+  { game_id: 2, game_date: '2026-12-02', game_datetime: '2026-12-02T23:00:00Z', home_team_id: 7, away_team_id: 2, status: 'scheduled' }
+];
+
+test('Eastern day beats a UTC date and windows filter on it', () => {
+  assert.equal(easternDay(games[0]), '2026-12-02'); // 7 PM ET on Dec 2
+  const inWindow = gamesInWindow(games, '2026-12-02', '2026-12-02');
+  assert.deepEqual(inWindow.map((g) => g.game_id).sort(), [2, 3]);
+});
+
+test('game numbers resolve to the Nth scheduled game and back', () => {
+  assert.deepEqual(resolveGame(games, null, 1), { gameId: null });
+  assert.deepEqual(resolveGame(games, 1, 1), { gameId: 1 });
+  assert.deepEqual(resolveGame(games, 2, 1), { gameId: 3 });
+  assert.ok(resolveGame(games, 3, 1).error);
+  assert.deepEqual(gmForGame(games, 3, 1), { number: 2, stale: false });
+  assert.deepEqual(gmForGame(games, 2, 1), { number: null, stale: true });
+  assert.deepEqual(gmForGame(games, null, 1), { number: null, stale: false });
+});
+
+test('eligibility is the drafted position only', () => {
+  assert.deepEqual([...draftedLetters('G')], ['G']);
+  assert.deepEqual([...draftedLetters(' c ')], ['C']);
+  for (const bad of ['', null, undefined, 'G-F', 'X']) assert.equal(draftedLetters(bad).size, 0);
+});
+
+test('lineup validation', () => {
+  const players = new Map([
+    [1, { collegeTeamId: 1, letters: new Set(['C']) }],
+    [2, { collegeTeamId: 1, letters: new Set(['F']) }],
+    [3, { collegeTeamId: 1, letters: new Set(['F']) }],
+    [4, { collegeTeamId: 1, letters: new Set(['G']) }],
+    [5, { collegeTeamId: 1, letters: new Set(['G']) }],
+    [6, { collegeTeamId: 1, letters: new Set(['C']) }],
+    [7, { collegeTeamId: 1, letters: new Set() }]
+  ]);
+  const rosterIds = new Set([1, 2, 3, 4, 5, 6, 7]);
+  const entries = ['C', 'F1', 'F2', 'G1', 'G2', 'T1', 'T2'].map((slot, i) => ({ slot, playerId: i + 1, gm: '' }));
+  const ok = validateLineup(entries, { rosterIds, players, games });
+  assert.deepEqual(ok.errors, []);
+  assert.equal(ok.lineup.center_id, 1);
+  assert.equal(ok.lineup.t2_game_id, null);
+  const bad = entries.map((e) => ({ ...e }));
+  bad[1].playerId = 4; // guard at forward
+  bad[2].playerId = 99; // off roster
+  bad[3].playerId = 1; // duplicate of C
+  bad[4].gm = '9';
+  bad[5].gm = 'x';
+  bad[6].playerId = '';
+  const result = validateLineup(bad, { rosterIds, players, games });
+  assert.equal(result.errors.length, 6);
+  assert.equal(validateLineup(entries, { rosterIds: new Set([1]), players, games }).errors.length, 6);
+});
+
+test('first tip-off covers blank and specified games and ignores postponed or untimed ones', () => {
+  const lineup = { center_id: 1, center_game_id: null, forward1_id: 2, forward1_game_id: 3 };
+  const college = new Map([[1, 1], [2, 1]]);
+  assert.equal(firstTipOff([lineup], college, games), '2026-12-01T23:00:00.000Z');
+  assert.equal(firstTipOff([{ forward1_id: 2, forward1_game_id: 3 }], college, games), '2026-12-03T00:00:00.000Z');
+  const postponed = games.map((g) => (g.game_id === 1 ? { ...g, status: 'Postponed' } : g));
+  assert.equal(firstTipOff([lineup], college, postponed), '2026-12-03T00:00:00.000Z');
+  assert.equal(firstTipOff([lineup], college, games.map((g) => ({ ...g, game_datetime: null }))), null);
+  assert.equal(firstTipOff([], college, games), null);
+});
+
+test('lock state: stored lock, passed cutoff, or open', () => {
+  const cutoff = '2026-12-01T23:00:00.000Z';
+  assert.deepEqual(lockState({ reason: 'manual' }, null), { locked: true, reason: 'manual' });
+  assert.equal(lockState(null, cutoff, Date.parse(cutoff)).locked, true);
+  assert.equal(lockState(null, cutoff, Date.parse(cutoff) - 1).locked, false);
+  assert.equal(lockState(null, null).locked, false);
+});
+
+const team = (number, code) => ({
+  number, code,
+  slots: ['C', 'F', 'F', 'G', 'G', 'T1', 'T2'].map((slot, i) => ({ gm: i === 1 ? 2 : '', player: `${code}${i}`, college: 'Tex' }))
+});
+const eight = [[1, 'AS'], [2, 'BJ'], [3, 'SL'], [4, 'MB'], [5, 'John B'], [6, 'DD'], [7, 'Len'], [8, 'Brandon']].map(([n, c]) => team(n, c));
+
+test('grid matches the workbook layout (B31:AA51)', () => {
+  const grid = buildGrid(eight);
+  assert.equal(grid.length, 21);
+  assert.ok(grid.every((row) => row.length === 26));
+  const at = (row, col) => grid[row][col].text;
+  assert.equal(at(0, 0), '1 AS'); assert.equal(grid[0][0].colspan, 6);
+  assert.equal(at(0, 6), '2 BJ'); assert.equal(at(0, 14), '3 SL'); assert.equal(at(0, 20), '4 MB');
+  assert.equal(at(1, 1), 'gm'); assert.equal(at(1, 2), 'player'); assert.equal(at(1, 4), 'team');
+  assert.equal(at(2, 0), 'C'); assert.equal(at(2, 2), 'AS0'); assert.equal(grid[2][2].colspan, 2); assert.equal(at(2, 4), 'Tex');
+  assert.equal(at(3, 1), '2'); assert.equal(at(3, 0), 'F');
+  assert.equal(at(7, 0), 'Total'); assert.equal(at(7, 4), 'a'); assert.equal(at(7, 5), '0');
+  assert.equal(at(8, 0), 'T1'); assert.equal(at(9, 0), 'T2'); assert.equal(at(9, 2), 'AS6');
+  assert.equal(grid[10][0].colspan, 12); assert.equal(grid[10][14].colspan, 12);
+  assert.equal(at(11, 0), '5 John B'); assert.equal(at(11, 20), '8 Brandon'); assert.equal(at(20, 20 + 2), 'Brandon6');
+  assert.ok(grid[2].slice(12, 14).every((c) => c.text === '' && c.colspan === 1)); // N:O gap
+});
+
+test('TSV has 21 rows of 26 columns and HTML spans match the merges', () => {
+  const grid = buildGrid(eight);
+  const rows = toTsv(grid).split('\n');
+  assert.equal(rows.length, 21);
+  assert.ok(rows.every((r) => r.split('\t').length === 26));
+  assert.ok(rows[0].startsWith('1 AS\t\t\t\t\t\t2 BJ'));
+  const html = toHtml(grid);
+  assert.equal((html.match(/<tr>/g) || []).length, 21);
+  assert.ok(html.includes('<td colspan="6">1 AS</td>'));
+  assert.ok(html.includes('<td colspan="2">AS0</td>'));
+  assert.equal(toHtml(buildGrid([{ number: 1, code: 'A<S', slots: [] }, ...eight.slice(1)])).includes('A&lt;S'), true);
+  // every HTML row accounts for 26 columns once colspans are counted
+  for (const row of html.split('<tr>').slice(1)) {
+    const spans = [...row.matchAll(/<td(?: colspan="(\d+)")?>/g)].reduce((n, m) => n + Number(m[1] || 1), 0);
+    assert.equal(spans, 26);
+  }
+});
+
+test('a drafted player can come back after being released (pool is the draft, not current owners)', () => {
+  const teams = [{ fantasy_team_id: 1, short_code: 'AS' }, { fantasy_team_id: 2, short_code: 'BJ' }];
+  const picks = [{ player_id: 10, team_code: 'AS' }];
+  const moves = [
+    { id: 1, player_id: 10, to_team_id: null, move_date: '2026-12-01' },
+    { id: 2, player_id: 10, to_team_id: 2, move_date: '2026-12-02' },
+    { id: 3, player_id: 77, to_team_id: 2, move_date: '2026-12-02' }
+  ];
+  const owners = effectiveOwners(picks, moves, teams, '2026-12-06');
+  assert.equal(owners.get(10), 2);
+  assert.equal(owners.has(77), false);
+});
+
+test('C/F/G slots need a drafted position on file; T1/T2 do not', () => {
+  const players = new Map([[1, { collegeTeamId: 1, letters: new Set() }]]);
+  const only = (slot) => validateLineup([{ slot, playerId: 1, gm: '' }], { rosterIds: new Set([1]), players, games }).errors.filter((e) => e.startsWith(`${slot}:`));
+  assert.equal(only('C').length, 1);
+  assert.match(only('G1')[0], /no drafted position on file/);
+  assert.equal(only('T1').length, 0);
+});
+
+test('an untimed first game does not hide a later known tip; suspended games still count', () => {
+  const g = (id, tip, status = 'scheduled') => ({ game_id: id, game_datetime: tip, home_team_id: 1, away_team_id: 50 + id, status });
+  const college = new Map([[1, 1]]);
+  const lineup = { center_id: 1, center_game_id: null };
+  assert.equal(firstTipOff([lineup], college, [g(1, null), g(2, '2026-12-02T00:00:00Z')]), '2026-12-02T00:00:00.000Z');
+  assert.equal(firstTipOff([lineup], college, [g(1, '2026-12-01T00:00:00Z', 'Suspended'), g(2, '2026-12-02T00:00:00Z')]), '2026-12-01T00:00:00.000Z');
+  assert.equal(firstTipOff([{ center_id: 1, center_game_id: 1 }], college, [g(1, '2026-12-01T00:00:00Z', 'Suspended')]), '2026-12-01T00:00:00.000Z');
+  assert.equal(firstTipOff([{ center_id: 1, center_game_id: 1 }], college, [g(1, '2026-12-01T00:00:00Z', 'Canceled')]), null);
+});
+
+test('off-pool moves are reported, never applied', () => {
+  const picks = [{ player_id: 10, team_code: 'AS' }];
+  const moves = [{ id: 1, player_id: 10, to_team_id: 2, move_date: null }, { id: 2, player_id: 77, to_team_id: 2, move_date: null }];
+  assert.deepEqual(offPoolMoves(picks, moves).map((m) => m.id), [2]);
+});
+
+import { buildXlsx, columnName, sheetXml } from '../lib/lineupXlsx.mjs';
+
+test('column names', () => {
+  assert.deepEqual([0, 1, 7, 15, 21, 26, 27].map(columnName), ['A', 'B', 'H', 'P', 'V', 'AA', 'AB']);
+});
+
+test('xlsx merges and cells sit where the workbook has them (B31:AA51)', async () => {
+  const grid = buildGrid(eight);
+  const { merges, xml } = sheetXml(grid);
+  // Same merges as Andrew's Scoreboard sheet: headers B:G H:M P:U V:AA, spacers B41:M41 P41:AA41, players D:E ...
+  for (const m of ['B31:G31', 'H31:M31', 'P31:U31', 'V31:AA31', 'D33:E33', 'J33:K33', 'R33:S33', 'X33:Y33', 'D39:E39', 'D40:E40', 'B41:M41', 'P41:AA41', 'B42:G42', 'V42:AA42', 'D51:E51', 'X51:Y51']) {
+    assert.ok(merges.includes(m), `missing merge ${m}`);
+  }
+  assert.equal(merges.length, 8 + 7 * 8 + 2);
+  assert.ok(xml.includes('<c r="B31" s="1" t="inlineStr"><is><t>1 AS</t></is></c>')); // team name centered
+  assert.ok(xml.includes('<c r="V42" s="1" t="inlineStr"><is><t>8 Brandon</t></is></c>'));
+  assert.ok(xml.includes('<c r="D33" t="inlineStr"><is><t>AS0</t></is></c>'));
+  assert.ok(xml.includes('<c r="C34"><v>2</v></c>')); // gm 2 is a number, like the workbook
+  assert.ok(xml.includes('<c r="F38" t="inlineStr"><is><t>a</t></is></c>') && xml.includes('<c r="G38"><v>0</v></c>'));
+  assert.ok(xml.includes('<c r="B42" s="1" t="inlineStr"><is><t>5 John B</t></is></c>'));
+  assert.ok(xml.includes('<row r="51">'));
+  const bytes = await buildXlsx(grid, 'uint8array');
+  assert.equal(bytes[0], 0x50); assert.equal(bytes[1], 0x4b); // zip signature
+});
+
+test('the sheet shows last names only, without suffixes', () => {
+  const cases = [
+    ['Thomas Jr.', 'Dedan Thomas Jr.', 'Thomas'], ['Branch III', 'Bruce Branch III', 'Branch'], ['West Jr', '', 'West'],
+    ['Riley IV', '', 'Riley'], ['Ngongba II', '', 'Ngongba'], ['De Ridder', 'Thijs De Ridder', 'De Ridder'],
+    ['Kaufman-Renn', '', 'Kaufman-Renn'], ['Vokietaitis', '', 'Vokietaitis'], ['Boumtje Boumtje', '', 'Boumtje Boumtje'],
+    [null, 'Tre Singleton', 'Singleton'], ['', 'Thijs De Ridder', 'De Ridder'], [null, 'Madonna', 'Madonna'], ['V', '', 'V']
+  ];
+  for (const [last, full, want] of cases) {
+    // With only a full name, everything after the first word is the last name ("De Ridder"); the players table has it split.
+    assert.equal(sheetLastName(last, full), want, `${last} / ${full}`);
+  }
+});
+
+test('a saved game that does not involve the player college never sets the lock cutoff', () => {
+  const foreign = { game_id: 9, game_datetime: '2026-12-01T00:00:00Z', home_team_id: 20, away_team_id: 30, status: 'scheduled' };
+  const mine = { game_id: 8, game_datetime: '2026-12-02T00:00:00Z', home_team_id: 10, away_team_id: 31, status: 'scheduled' };
+  const college = new Map([[1, 10]]);
+  assert.equal(firstTipOff([{ center_id: 1, center_game_id: 9 }], college, [foreign, mine]), null);
+  assert.equal(firstTipOff([{ center_id: 1, center_game_id: 8 }], college, [foreign, mine]), '2026-12-02T00:00:00.000Z');
+  assert.equal(firstTipOff([{ center_id: 1, center_game_id: null }], college, [foreign, mine]), '2026-12-02T00:00:00.000Z');
+});
