@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { commissionerConfig, issueToken, pinMatches, verifyToken } from '../lib/commissionerToken.mjs';
 import { effectiveOwners } from '../lib/effectiveRoster.mjs';
-import { easternDay, gmForGame, gamesInWindow, parseGm, positionLetters, resolveGame, validateLineup } from '../lib/lineupRules.mjs';
+import { easternDay, gmForGame, gamesInWindow, draftedLetters, parseGm, resolveGame, validateLineup } from '../lib/lineupRules.mjs';
 import { firstTipOff, lockState } from '../lib/windowLock.mjs';
 import { buildGrid, toHtml, toTsv } from '../lib/lineupGrid.mjs';
 
@@ -82,10 +82,10 @@ test('game numbers resolve to the Nth scheduled game and back', () => {
   assert.deepEqual(gmForGame(games, null, 1), { number: null, stale: false });
 });
 
-test('position letters', () => {
-  assert.deepEqual([...positionLetters(['G-F'], 0)].sort(), ['F', 'G']);
-  assert.ok(positionLetters(['F'], 82).has('C'));
-  assert.ok(!positionLetters(['F'], 81).has('C'));
+test('eligibility is the drafted position only', () => {
+  assert.deepEqual([...draftedLetters('G')], ['G']);
+  assert.deepEqual([...draftedLetters(' c ')], ['C']);
+  for (const bad of ['', null, undefined, 'G-F', 'X']) assert.equal(draftedLetters(bad).size, 0);
 });
 
 test('lineup validation', () => {
@@ -189,11 +189,11 @@ test('a drafted player can come back after being released (pool is the draft, no
   assert.equal(owners.has(77), false);
 });
 
-test('C/F/G slots need a position on file; T1/T2 do not', () => {
+test('C/F/G slots need a drafted position on file; T1/T2 do not', () => {
   const players = new Map([[1, { collegeTeamId: 1, letters: new Set() }]]);
   const only = (slot) => validateLineup([{ slot, playerId: 1, gm: '' }], { rosterIds: new Set([1]), players, games }).errors.filter((e) => e.startsWith(`${slot}:`));
   assert.equal(only('C').length, 1);
-  assert.match(only('G1')[0], /no position on file/);
+  assert.match(only('G1')[0], /no drafted position on file/);
   assert.equal(only('T1').length, 0);
 });
 

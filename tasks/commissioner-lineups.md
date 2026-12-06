@@ -141,3 +141,6 @@ Verification and audit notes:
 - **7:** C/F/G need a position on file. **8:** drafted pool is tracked separately from owners. **9:** loaders check access. **11:** one candidate list drives display and keys.
 - **10 (pre-existing handlers without own checks):** deferred; not reachable through the `/commissioner` exception. Separate task.
 - Verification: `npm test` and `npm run build` pass. The SQL cutoff query was run read-only against real data. The new SQL functions still need to be (re)applied by Andrew; not run against Supabase by me.
+
+## Decision update (Andrew, 2026-12-05)
+Lineup eligibility for C, F and G is the position the player was **drafted at** (`draft_selections.drafted_position`), not the union of ESPN/CBS/Yahoo positions and height. This supersedes the earlier "positions are the union" design in this file for the commissioner page. T1 and T2 take anyone on the roster.

@@ -58,7 +58,8 @@ The task file is the handoff; do not rely on the other tool's chat history. Only
 
 ### Lineups
 - Slots: 1 C, 2 F, 2 G, plus Tiebreaker 1 (T1) and Tiebreaker 2 (T2).
-- T1 and T2 are players the team selects, of any eligible position. All seven players are unique.
+- T1 and T2 are players the team selects, of any position. All seven players are unique.
+- C, F and G starters must be players drafted at that position (`draft_selections.drafted_position`: C, F or G). A player's profile or listed positions and height do not widen it. The `/commissioner` page enforces this; the importer and Matchup page only warn.
 - Lineups lock at 1:00 PM Eastern on the day of the scoring window's first tip-off (Christmas Round 1: Nov. 30, 2026 at 1:00 PM).
 - Andrew or Sam, as admins, can still enter or update lineups after the lock (Matchup page, Admin, SQL, importer).
 - The `/commissioner` page has its own permanent lock per scoring window (`fantasy_window_locks`): the "Lock week" button, or automatically at the first tip-off of any player in a saved lineup that window. A locked window is read-only there; corrections go through the back end. Copy all exports the saved lineups in the workbook layout (paste at B31 of the `Scoreboard` sheet).
