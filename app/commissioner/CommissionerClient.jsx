@@ -161,21 +161,23 @@ function MatchupPanel({ teams, window, matchups, locked, onSaved }) {
   const codeOf = new Map(teams.map((t) => [t.teamId, t.code]));
   const { errors } = validatePairings(slots, ids, codeOf);
   const used = new Set(slots.flatMap((s) => [s.a, s.b]).filter(Boolean));
-  const unpaired = teams.filter((t) => !used.has(t.teamId)).map((t) => t.code);
+  const unpaired = teams.filter((t) => !used.has(t.teamId)).map((t) => `${t.code} (${t.teamId})`);
   const set = (index, side, value) => {
     setMessage(null);
     setSlots((current) => current.map((s, i) => (i === index ? { ...s, [side]: value ? Number(value) : null } : s)));
   };
   const save = () => start(async () => {
     const result = await saveMatchups({ seasonType: window.season_type, week: window.week, slots, version: matchups.version });
-    setMessage(result.ok ? { ok: true, text: "Matchups saved." } : { ok: false, text: result.error });
-    if (result.ok || result.locked) onSaved();
+    // A save reloads the panel from the database, so the confirmation goes to the page status line.
+    if (result.ok) { onSaved("Matchups saved."); return; }
+    setMessage({ ok: false, text: result.error });
+    if (result.locked) onSaved();
   });
   const pick = (index, side) => (
     <select aria-label={`Matchup ${index + 1} ${side === "a" ? "first" : "second"} team`} value={slots[index][side] ?? ""} disabled={locked || pending}
       onChange={(e) => set(index, side, e.target.value)}>
       <option value="">-</option>
-      {teams.map((t) => <option key={t.teamId} value={t.teamId}>{t.code}</option>)}
+      {teams.map((t) => <option key={t.teamId} value={t.teamId}>{t.code} ({t.teamId})</option>)}
     </select>
   );
   return (
@@ -306,7 +308,7 @@ export default function CommissionerClient({ data, weeks, viewer }) {
       </div>
       {/* Keyed by the saved rows so a save or reload starts the panel from the database again. */}
       <MatchupPanel key={`${window.season_type}:${window.week}:${JSON.stringify(data.matchups.version)}`} teams={teams} window={window}
-        matchups={data.matchups} locked={locked} onSaved={refresh} />
+        matchups={data.matchups} locked={locked} onSaved={(text) => { setStatus(text ?? null); refresh(); }} />
       {data.ignoredMoves?.length ? <p className={styles.error} role="alert">{data.ignoredMoves.length} roster move(s) name a player who was never drafted and were ignored (move ids {data.ignoredMoves.map((m) => m.id).join(", ")}). Check fantasy_roster_moves.</p> : null}
       {copyText ? <textarea className={styles.fallback} readOnly value={copyText} onFocus={(e) => e.target.select()} rows={8} /> : null}
       {/* Opponents sit side by side in the order [A, B, C, D...], so the 2-column view reads one matchup per row. */}

@@ -101,7 +101,7 @@ test('commissioner component in a real isolated browser', { timeout: 90000 }, as
         const panel = page.getByRole('region', { name: 'Matchups', exact: true });
         await expect(panel.getByRole('combobox')).toHaveCount(8);
         await expect(panel.getByLabel('Matchup 1 first team')).toHaveValue('1');
-        await expect(panel.getByText('Not playing: BJ, SL, John B, DD, Len, Brandon')).toBeVisible();
+        await expect(panel.getByText('Not playing: BJ (2), SL (3), John B (5), DD (6), Len (7), Brandon (8)')).toBeVisible();
         await panel.getByLabel('Matchup 2 first team').selectOption('2');
         await expect(panel.getByText('Matchup 2: pick both teams or clear it.')).toBeVisible();
         await expect(panel.getByRole('button', { name: 'Save matchups' })).toBeDisabled();
@@ -109,7 +109,7 @@ test('commissioner component in a real isolated browser', { timeout: 90000 }, as
         await expect(panel.getByText('Matchup 2: MB is already in matchup 1.')).toBeVisible();
         await panel.getByLabel('Matchup 2 second team').selectOption('3');
         await panel.getByRole('button', { name: 'Save matchups' }).click();
-        await expect(panel.getByText('Matchups saved.')).toBeVisible();
+        await expect(page.getByText('Matchups saved.', { exact: true })).toBeVisible();
         const sent = await page.evaluate(() => window.commissionerTest.matchupSaves[0]);
         assert.deepEqual(sent, { seasonType: 'christmas', week: 1, version: [[1, 4], [4, 1]],
           slots: [{ a: 1, b: 4 }, { a: 2, b: 3 }, { a: null, b: null }, { a: null, b: null }] });
