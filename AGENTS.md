@@ -78,9 +78,8 @@ The task file is the handoff; do not rely on the other tool's chat history. Only
 
 ### 2026 calendar
 Scoring windows come from `fantasy_weeks` (import rows: `data/fantasy-import-2026/fantasy_weeks.csv`); their length varies.
-- Jeff Crose Memorial Christmas Tournament (double elimination): Nov. 30-Dec. 6, Dec. 7-13, Dec. 14-20, Dec. 21-31, Jan. 1-3, Jan. 4-10, and Jan. 11-14 only if a seventh round is needed.
-- Regular season: Dec. 21 through Week 15 (Feb. 19-21). There are 14 pairing weeks; the pairings by team number repeat every year (`lib/regularSeasonSchedule.mjs`). Week 15 is seeded 1v8, 2v7, 3v6, 4v5.
-- Playoffs: Feb. 22-28 (1v4, 2v3) and Mar. 1-7 (W1vW2, L1vL2).
+- Jeff Crose Memorial Christmas Tournament (double elimination): Nov. 30-Dec. 6, Dec. 7-13, Dec. 14-20, Dec. 21-31, Jan. 1-3, Jan. 4-10, and Jan. 11-14 only if a seventh round is needed. Bracket: R1 games G1-G4 = 1v2, 3v4, 5v6, 7v8 by team number. R2: W(G1)vW(G2), W(G3)vW(G4); L(G1)vL(G2), L(G3)vL(G4). R3: winners final; each R2 losers-bracket winner plays an R2 winners-bracket loser, crossed to avoid a rematch. R4: the two R3 losers-bracket winners. R5: losers final (winners-final loser v R4 winner). R6: final. R7: rematch only if the R5 winner wins R6. Teams not in a game that round are unpaired.- Regular season: Dec. 21 through Week 15 (Feb. 19-21). There are 14 pairing weeks; the pairings by team number repeat every year (`lib/regularSeasonSchedule.mjs`). Week 15 is seeded 1v8, 2v7, 3v6, 4v5.
+- Playoffs (single elimination), called Weeks 16 and 17 by the league: Feb. 22-28 (1v4, 2v3) and Mar. 1-7 (championship W1vW2, third place L1vL2).
 
 ## Data rules
 - Page visits never contact ESPN. Scheduled jobs on the 24/7 PC (not Andrew's dev PC) collect data; Vercel is a live-score failover only.
