@@ -39,7 +39,7 @@ Round 2 as entered (AS-MB, BJ-SL, John B-Len, DD-Brandon) matches this table.
 ## Phases
 **Phase 1, now (Round 3 starts Dec. 14):** the 4-slot editable panel, save, lock and access rules. Prefill from saved pairings, then from the fixed regular-season schedule. No result logic yet.
 
-**Phase 2:** matchup winners, and the expected tournament and playoff pairings that depend on them.
+**Phase 2:** matchup winners, and the expected tournament and playoff pairings that depend on them. Planned in `tasks/matchup-results.md` (supersedes the outline below).
 1. Compute each window's starter, T1 and T2 totals per team from saved lineups and box scores (reuse the scoreboard scoring), then `decideMatchup`.
 2. Table `fantasy_matchup_results` (window, team, winner, decided_by, override) so Andrew, Sam or a PIN holder can override or reopen a result.
 3. `lib/bracket.mjs` (tournament mapping above) and `lib/standings.mjs` (`(OW + W) - L`, then OW, then season points) to produce the expected pairings.
