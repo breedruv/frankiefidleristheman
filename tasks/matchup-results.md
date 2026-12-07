@@ -95,7 +95,7 @@ None. Answered 2026-12-07 (Confirmed 7-10).
 The Christmas Tournament and Regular Season pages themselves; changing how points are counted; lineup lock rules.
 
 ## Response to the plan check (Claude, 2026-12-07)
-Findings 1 to A1; 2 to question 1 and A4; 3 to A4 (15-minute captures, freeze from the last capture before the cutoff, late freeze goes to review) and A5; 4 to A2; 5 to A4 (pairing and lineup changes after freezing); 6 to A3 and A6; 7 to slice B; 8 to slice B; 9 to A3 and slice C; 10 to questions 2 and 3 and slice C; 11 to A7; 12 to the slices and the verification section.
+Findings 1 to A1; 2 to Confirmed 7 and A4; 3 to A4 (15-minute captures, freeze from the last capture before the cutoff, late freeze goes to review) and A5; 4 to A2; 5 to A4 (pairing and lineup changes after freezing); 6 to A3 and A6; 7 to slice B; 8 to slice B; 9 to A3 and slice C; 10 to Confirmed 8-10 and slice C; 11 to A7; 12 to the slices and the verification section.
 
 ## Plan check (Codex)
 
