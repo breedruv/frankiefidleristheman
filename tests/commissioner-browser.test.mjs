@@ -127,6 +127,35 @@ test('commissioner component in a real isolated browser', { timeout: 90000 }, as
       } finally { await page.close(); }
     });
 
+    await t.test('locking discards unsaved matchup edits and shows the saved pairings', async () => {
+      const data = dataFixture();
+      data.matchups = { source: 'saved', pairs: [[1, 4]], version: [[1, 4], [4, 1]] };
+      const page = await open(data);
+      try {
+        const panel = page.getByRole('region', { name: 'Matchups', exact: true });
+        await panel.getByLabel('Matchup 1 second team').selectOption('2');
+        const locked = { ...data, locked: true, lock: { locked: true, reason: 'manual' } };
+        await page.evaluate((next) => window.commissionerTest.render(next), locked);
+        await expect(panel.getByLabel('Matchup 1 second team')).toBeDisabled();
+        await expect(panel.getByLabel('Matchup 1 second team')).toHaveValue('4');
+      } finally { await page.close(); }
+    });
+
+    await t.test('pairing or unpairing a team keeps its unsaved lineup edits', async () => {
+      const page = await open();
+      try {
+        const input = card(page).getByRole('combobox').first();
+        await input.fill('AS Player 18'); await input.press('Enter');
+        const paired = dataFixture();
+        paired.pairs = paired.pairs.map((p) => ({ ...p, opponentId: p.teamId === 1 ? 4 : p.teamId === 4 ? 1 : null }));
+        paired.matchups = { source: 'saved', pairs: [[1, 4]], version: [[1, 4], [4, 1]] };
+        await page.evaluate((next) => window.commissionerTest.render(next), paired);
+        await expect(card(page).getByRole('combobox').first()).toHaveValue('AS Player 18');
+        await page.evaluate((next) => window.commissionerTest.render(next), dataFixture());
+        await expect(card(page).getByRole('combobox').first()).toHaveValue('AS Player 18');
+      } finally { await page.close(); }
+    });
+
     await t.test('typing, Tab, Enter and mouse selection commit players and advance focus', async () => {
       const data = dataFixture(); data.teams[0].slots.forEach((s) => { s.playerId = null; });
       const page = await open(data);

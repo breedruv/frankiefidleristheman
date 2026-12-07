@@ -1,6 +1,6 @@
 # Edit and add matchups on /commissioner
 
-Status: Phase 1 built on branch `commissioner-matchups` (2026-12-07; Andrew skipped the plan check). Needs `db/commissioner-matchups.sql` run in Supabase, then review by Codex. Phase 2 not started. Builder: Claude. Reviewer: Codex.
+Status: Phase 1 built on branch `commissioner-matchups` (2026-12-07; Andrew skipped the plan check). SQL applied in Supabase; reviewed by Codex; review findings fixed (see below). Waiting for Andrew's approval to merge and push. Phase 2 not started. Builder: Claude. Reviewer: Codex.
 
 ## Goal
 Pairings for a scoring window can be set or changed on `/commissioner`, prefilled with the matchups the league rules expect. Today that takes SQL (Christmas Round 2 was entered that way on 2026-12-07).
@@ -56,3 +56,50 @@ Round 2 as entered (AS-MB, BJ-SL, John B-Len, DD-Brandon) matches this table.
 ## Open questions
 1. Is the Round 1 pairing (1v2, 3v4, 5v6, 7v8 by team number) fixed every year?
 2. Admin → Weeks keeps its one-sided form for now (suggestion: remove it after Phase 1).
+
+## Review (Codex)
+
+Reviewed 2026-12-07: Phase 1 on `commissioner-matchups`, HEAD `dc00f3e6d93ee37e51d7b167e97225df79812294`, diff `04e3816f..commissioner-matchups` (including `d2d07db8` and `dc00f3e6`). Confirmed requirements above and Andrew's review request govern this review; Phase 2 expectations are excluded. Assumed the eight-team league with members and PIN holders editing concurrently. Unrelated working-tree changes were excluded.
+
+What this change does: Adds four matchup slots to `/commissioner`, prefills saved or fixed regular-season pairings, and saves both directions together through a service-role-only RPC. The save checks access, the permanent window lock and the previously loaded rows.
+
+### Findings
+
+1. **Bug — locking leaves unsaved matchups displayed as the official read-only pairings.** `app/commissioner/CommissionerClient.jsx:157` and `:310`.
+   - Reproduce: Load saved AS-MB, change the second team to BJ without saving, then click **Lock week**. The refreshed data has the same matchup version, so the panel keeps its local slots and merely disables them. It displays locked AS-BJ while the database and lineup groups still contain AS-MB. The same stale display occurs when a rejected save returns `locked` and refreshes the page.
+   - Verified in an isolated Chromium component probe: after switching `locked` to true with unchanged saved rows, the disabled second dropdown still had value `2`, although its saved value was `4`.
+   - Suggested fix: When locked, render slots and the unpaired list from `matchups.pairs`, or reset the panel's local state when it becomes locked. Add a transition test with unsaved edits; the existing test only mounts an already-locked panel. This is a display bug; it does not bypass the database lock.
+
+2. **Bug — saving matchups can silently discard unsaved lineup edits.** `app/commissioner/CommissionerClient.jsx:311` and `:315`.
+   - Reproduce: Start with AS unpaired, edit its lineup without saving, then save an AS-MB matchup. The refresh moves AS from the unpaired grid into the paired grid. React unmounts its `TeamCard` and creates a new one from saved data, losing the unsaved players/game numbers and dirty indicator. Clearing a pairing causes the reverse problem. Team keys only preserve state within the same parent, so `key={id}` does not prevent this.
+   - Verified in an isolated Chromium component probe: AS's first slot changed locally to `AS Player 18`; after supplying refreshed AS-MB pairings it reverted to saved `AS Player 01`.
+   - Suggested fix: Keep all team cards under one stable parent while changing their order/group presentation, or keep per-team unsaved entries in the parent. Add a regression for pairing and unpairing a dirty team. The existing grid structure predates this branch, but the new matchup editor makes this loss reachable through a normal save on this page.
+
+3. **Risk — the new transactional RPC has no executable database regression coverage.** `tests/commissioner-server.test.mjs:262`, `tests/commissioner-storage.test.mjs:61`.
+   - Reproduce the coverage gap: run the server tests; conflict/locked outcomes are supplied by an RPC mock. Even when the disposable PostgreSQL test is enabled, it loads only `commissioner-lineups.sql`, never `commissioner-matchups.sql`. Removing the new SQL conflict comparison or lock call would therefore leave those tests green. Andrew's live save/clear check covers normal writes, but not competing saves or a lock racing with a save.
+   - Suggested fix: Extend the existing disposable loopback PostgreSQL harness to load the matchup migration and assert both-direction replacement/clear, rollback on duplicate/self pairs, stale-version rejection and serialized save-versus-manual-lock/save-versus-save behavior. Keep these tests isolated from production. No SQL defect was established by inspection; this is a verification gap.
+
+### Requested checks
+
+1. **Access:** No finding. `saveMatchups` calls `commissionerAccess()` before `loadWindow` or an RPC. The loader also authorizes itself. Members and valid PIN sessions share the allowed path; an anonymous direct action call is rejected. The SQL revokes execution from PUBLIC, anon and authenticated and grants it only to service_role. No new route or authority outside the listed commissioner operations was found.
+2. **SQL:** No functional finding by inspection. `commissioner_sync_lock` takes the same transaction-scoped advisory lock used by lineup saves and manual locks, checks persisted locks and records a due tip-off lock using the real clock. The matchup transaction retains that lock through the version comparison and delete/insert. The JSONB aggregation sorts numeric team IDs exactly as `savedVersion` does and defaults empty rows to `[]`. `UNION ALL` makes self-pairs insert the same primary key twice; repeated teams likewise violate the key, rolling back the replacement. Foreign keys reject unknown teams. SECURITY DEFINER has an explicit `public` search_path and restricted grants, matching the existing functions. This relies on the existing schema being trusted and on cooperating writers using the advisory lock; direct Admin/SQL writes are outside that protocol. See finding 3 for the untested race/rollback cases.
+3. **Client input:** No finding. The action validates version shape and revalidates slots against server-loaded team IDs. Empty slots and an empty array are accepted; half-pairs, self-pairs, repeated/unknown teams and more than four slots are refused. The submitted version is compared to actual rows inside the transaction; supplying a different version cannot skip slot validation or the lock. Knowing the current version is not an access credential.
+4. **UI:** Findings 1 and 2. Normal saves refresh saved pairings and regroup cards; conflicts retain the edits and display a status message instructing the user to reload. Native selects have distinct accessible labels and support keyboard use, and response messages use `role="status"`. No additional keyboard blocker was found by inspection. Actual screen-reader speech was not tested. Browser coverage currently does not exercise a matchup conflict or lock response.
+5. **Existing operations:** Finding 2 affects unsaved lineup work. No other regression found in lineup saves, permanent locks, saved-data Excel/text exports or roster downloads. The existing isolated browser tests for lineup saves/lock transitions and Excel exports passed. Roster download code is unchanged; its live download was not exercised.
+
+### Verification and verdict
+
+- `npm test`: passed, 197 tests reported: 196 passed, 0 failed, 1 skipped. The skipped test requires `COMMISSIONER_TEST_DATABASE_URL` for disposable loopback PostgreSQL.
+- `npm run build`: passed.
+- Two additional browser probes ran against the actual component with mocked actions and refreshed server snapshots, confirming findings 1 and 2. They ran from memory with temporary bundle output outside the repository; no source or test files were changed.
+- No mutation of reviewed source was performed because Andrew explicitly limited writes to this task file. No production database calls or writes were made during the review, and the server on port 3000 was left alone. Installed database grants and live SQL race behavior were not independently verified. Andrew reports that the migration has already been applied and the live saved/read-only/save/clear checks passed.
+
+**Verdict: Not ready to merge. Fix bugs 1 and 2 first; add the focused database coverage in finding 3 before relying on the concurrency guarantees.**
+
+## Fixes (Claude, 2026-12-07)
+1. **Fixed.** The panel's key now includes the lock state, so locking (by button or by a refused save) rebuilds it from the saved pairings and drops unsaved edits. A refused locked save shows its message in the page status line. Test: "locking discards unsaved matchup edits and shows the saved pairings".
+2. **Fixed.** All lineup cards and the "Not paired yet" heading now sit in one keyed list under one parent, so a team moving between paired and unpaired keeps its card and unsaved edits. Test: "pairing or unpairing a team keeps its unsaved lineup edits".
+   Both new browser tests were confirmed to fail against the previous page and pass with the fix.
+3. **Tests added, not run.** `tests/commissioner-storage.test.mjs` now loads `db/commissioner-matchups.sql` and covers both-direction replace and clear, an unknown window, rollback on a repeated team or self pair, a stale version, two simultaneous saves (one winner) and a manual lock committed while a save waits. This machine has no local PostgreSQL, so the suite still skips them; run with `COMMISSIONER_TEST_DATABASE_URL` set to a disposable loopback database.
+
+`npm test`: 199 tests, 198 passed, 0 failed, 1 skipped (the PostgreSQL suite). `npm run build`: passed.

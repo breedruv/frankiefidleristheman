@@ -57,12 +57,19 @@ test('commissioner SQL transaction regressions (isolated local PostgreSQL)', {
     CREATE TABLE fantasy_lineups (season INTEGER, season_type TEXT, week INTEGER, fantasy_team_id INTEGER,
       ${slots.map((slot) => `${slot}_id INTEGER REFERENCES players(player_id), ${slot}_game_id INTEGER REFERENCES games(game_id)`).join(',\n')},
       created_at TIMESTAMPTZ DEFAULT NOW(), PRIMARY KEY (season, season_type, week, fantasy_team_id));
+    CREATE TABLE fantasy_teams (fantasy_team_id INTEGER PRIMARY KEY);
+    INSERT INTO fantasy_teams SELECT generate_series(1, 8);
+    CREATE TABLE fantasy_matchups (season INTEGER NOT NULL, season_type TEXT NOT NULL, week INTEGER NOT NULL,
+      fantasy_team_id INTEGER NOT NULL REFERENCES fantasy_teams(fantasy_team_id),
+      opponent_fantasy_team_id INTEGER NOT NULL REFERENCES fantasy_teams(fantasy_team_id),
+      PRIMARY KEY (season, season_type, week, fantasy_team_id));
   `);
   const source = await readFile(new URL('../db/commissioner-lineups.sql', import.meta.url), 'utf8');
   // Local PostgreSQL need not have Supabase roles. Grants/RLS exposure are a separate deployment check.
-  const migration = source.replace(/^\s*(?:GRANT|REVOKE)\s+[^;]+;/gm, '')
+  const localize = (sql) => sql.replace(/^\s*(?:GRANT|REVOKE)\s+[^;]+;/gm, '')
     .replaceAll('SET search_path = public', `SET search_path = ${schema}`);
-  await admin.query(migration);
+  await admin.query(localize(source));
+  await admin.query(localize(await readFile(new URL('../db/commissioner-matchups.sql', import.meta.url), 'utf8')));
   const hasCutoffArgument = /p_cutoff\s+TIMESTAMPTZ/i.test(source);
   const save = async (client, team, value = lineup(), version = null, cutoff = null) => {
     const args = [season, phase, week, team, JSON.stringify(value), version];
@@ -73,7 +80,7 @@ test('commissioner SQL transaction regressions (isolated local PostgreSQL)', {
   };
   const lock = (client) => client.query('SELECT commissioner_lock_window($1,$2,$3,$4)', [season, phase, week, 'manual']);
   const reset = async () => {
-    await admin.query('TRUNCATE fantasy_lineups, fantasy_window_locks, games, players, fantasy_weeks CASCADE');
+    await admin.query('TRUNCATE fantasy_lineups, fantasy_matchups, fantasy_window_locks, games, players, fantasy_weeks CASCADE');
     await admin.query(`INSERT INTO players SELECT id, CASE WHEN id <= 7 THEN 101 ELSE 102 END FROM generate_series(1,14) id`);
     await admin.query(`INSERT INTO fantasy_weeks VALUES ($1,$2,$3,
       (clock_timestamp() AT TIME ZONE 'America/New_York')::DATE - 1,
@@ -215,5 +222,70 @@ test('commissioner SQL transaction regressions (isolated local PostgreSQL)', {
     await admin.query("UPDATE games SET game_datetime=clock_timestamp() + INTERVAL '1 day' WHERE game_id=1");
     assert.equal((await sync()).rows[0].locked, true);
     assert.equal((await lockedRows()).length, 1);
+  });
+
+  const saveMatchups = async (client, pairs, expected = [], targetWeek = week) => {
+    const { rows } = await client.query('SELECT commissioner_save_matchups($1,$2,$3,$4,$5) AS result',
+      [season, phase, targetWeek, JSON.stringify(pairs), JSON.stringify(expected)]);
+    return rows[0].result;
+  };
+  const matchupRows = async () => (await admin.query(
+    'SELECT fantasy_team_id AS t, opponent_fantasy_team_id AS o FROM fantasy_matchups ORDER BY 1')).rows.map((r) => [r.t, r.o]);
+
+  await t.test('matchups: saves both directions, replaces the window and clears to unpaired', async () => {
+    await reset();
+    assert.deepEqual(await saveMatchups(admin, [[1, 4], [2, 3]]), { ok: true });
+    assert.deepEqual(await matchupRows(), [[1, 4], [2, 3], [3, 2], [4, 1]]);
+    assert.deepEqual(await saveMatchups(admin, [[1, 2]], await matchupRows()), { ok: true });
+    assert.deepEqual(await matchupRows(), [[1, 2], [2, 1]]);
+    assert.deepEqual(await saveMatchups(admin, [], await matchupRows()), { ok: true });
+    assert.deepEqual(await matchupRows(), []);
+    assert.deepEqual(await saveMatchups(admin, [[1, 2]], [], 99), { ok: false, error: 'unknown' });
+  });
+
+  await t.test('matchups: a repeated team or a self pair rolls the whole replacement back', async () => {
+    await reset();
+    assert.equal((await saveMatchups(admin, [[1, 4]])).ok, true);
+    for (const pairs of [[[1, 2], [2, 3]], [[5, 5]]]) {
+      await assert.rejects(() => saveMatchups(admin, pairs, [[1, 4], [4, 1]]), /duplicate key/);
+      assert.deepEqual(await matchupRows(), [[1, 4], [4, 1]]);
+    }
+  });
+
+  await t.test('matchups: a stale page version is a conflict and changes nothing', async () => {
+    await reset();
+    assert.equal((await saveMatchups(admin, [[1, 4]])).ok, true);
+    assert.deepEqual(await saveMatchups(admin, [[2, 3]], []), { ok: false, error: 'conflict' });
+    assert.deepEqual(await matchupRows(), [[1, 4], [4, 1]]);
+  });
+
+  await t.test('matchups: two simultaneous saves from the same page have exactly one winner', async () => {
+    await reset();
+    const a = await connect();
+    const b = await connect();
+    const result = await Promise.all([saveMatchups(a, [[1, 4]]), saveMatchups(b, [[2, 3]])]);
+    assert.equal(result.filter((r) => r.ok).length, 1);
+    assert.equal(result.filter((r) => r.error === 'conflict').length, 1);
+    assert.equal((await matchupRows()).length, 2);
+  });
+
+  await t.test('matchups: a manual lock committed while a save waits prevents that save', async () => {
+    await reset();
+    const blocker = await connect();
+    const writer = await connect();
+    await blocker.query('BEGIN');
+    let pending;
+    try {
+      await lock(blocker);
+      pending = saveMatchups(writer, [[1, 4]]);
+      pending.catch(() => {});
+      await waitForAdvisory(writer);
+      await blocker.query('COMMIT');
+      assert.deepEqual(await pending, { ok: false, error: 'locked' });
+      assert.deepEqual(await matchupRows(), []);
+    } finally {
+      await blocker.query('ROLLBACK');
+      await pending?.catch(() => {});
+    }
   });
 });

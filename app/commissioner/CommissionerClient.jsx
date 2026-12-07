@@ -170,8 +170,8 @@ function MatchupPanel({ teams, window, matchups, locked, onSaved }) {
     const result = await saveMatchups({ seasonType: window.season_type, week: window.week, slots, version: matchups.version });
     // A save reloads the panel from the database, so the confirmation goes to the page status line.
     if (result.ok) { onSaved("Matchups saved."); return; }
+    if (result.locked) { onSaved(result.error); return; }
     setMessage({ ok: false, text: result.error });
-    if (result.locked) onSaved();
   });
   const pick = (index, side) => (
     <select aria-label={`Matchup ${index + 1} ${side === "a" ? "first" : "second"} team`} value={slots[index][side] ?? ""} disabled={locked || pending}
@@ -306,15 +306,23 @@ export default function CommissionerClient({ data, weeks, viewer }) {
         {missing.length ? <span className={styles.note}>Not saved yet: {missing.join(", ")}</span> : null}
         {status ? <span role="status">{status}</span> : null}
       </div>
-      {/* Keyed by the saved rows so a save or reload starts the panel from the database again. */}
-      <MatchupPanel key={`${window.season_type}:${window.week}:${JSON.stringify(data.matchups.version)}`} teams={teams} window={window}
+      {/* Keyed by the saved rows and the lock, so a save, a reload or a lock starts the panel from the database again
+          (a locked panel never shows unsaved edits as if they were the official pairings). */}
+      <MatchupPanel key={`${window.season_type}:${window.week}:${locked}:${JSON.stringify(data.matchups.version)}`} teams={teams} window={window}
         matchups={data.matchups} locked={locked} onSaved={(text) => { setStatus(text ?? null); refresh(); }} />
       {data.ignoredMoves?.length ? <p className={styles.error} role="alert">{data.ignoredMoves.length} roster move(s) name a player who was never drafted and were ignored (move ids {data.ignoredMoves.map((m) => m.id).join(", ")}). Check fantasy_roster_moves.</p> : null}
       {copyText ? <textarea className={styles.fallback} readOnly value={copyText} onFocus={(e) => e.target.select()} rows={8} /> : null}
       {/* Opponents sit side by side in the order [A, B, C, D...], so the 2-column view reads one matchup per row. */}
-      {groups.length ? <div className={styles.grid}>{groups.flat().map(card)}</div> : null}
-      {unpaired.length ? <h2 className={styles.sub}>Not paired yet</h2> : null}
-      {unpaired.length ? <div className={styles.grid}>{unpaired.map(card)}</div> : null}
+      {/* One parent for every card: when a team moves between paired and unpaired, React keeps its card
+          (and any unsaved lineup edits) by key instead of rebuilding it. */}
+      {/* A single array: React matches keys only within one list. */}
+      <div className={styles.grid}>
+        {[
+          ...groups.flat().map(card),
+          ...(unpaired.length ? [<h2 key="unpaired" className={`${styles.sub} ${styles.span}`}>Not paired yet</h2>] : []),
+          ...unpaired.map(card)
+        ]}
+      </div>
     </div>
   );
 }
