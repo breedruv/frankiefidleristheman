@@ -71,9 +71,10 @@ The task file is the handoff; do not rely on the other tool's chat history. Only
 - The weekly score is **only** the starting-five points total. Never add T1 or T2 to it for display, standings, saved results or tiebreakers.
 - Compare T1 to T1 only when starter totals tie; compare T2 to T2 only when starter and T1 totals both tie.
 - A matchup advances automatically once both starting fives are final and one leads. On a starter tie, wait for both T1s; on a T1 tie, wait for both T2s. A tie through T2 requires review.
-- Andrew or Sam can override or reopen a decided matchup. Christmas advancement uses the final or overridden result.
-- OW (Overall Win) goes to the team with the highest starting-five score among all eight teams that window.
-- Standings rank by `(OW + W) - L`, then OW, then season starting-five points.
+- Only Andrew or Sam (members, not PIN holders) can override or reopen a decided matchup. Christmas advancement uses the final or overridden result.
+- A window's results freeze when the window ends: later stat corrections or points never change them. Only a member override changes a frozen result.
+- OW (Overall Win) goes to the team with the highest starting-five score among all eight teams that window; on a tie, every tied team gets an OW.
+- Standings rank by `(OW + W) - L`, then OW, then season starting-five points, then head-to-head, then season T1 totals, then season T2 totals, then the starting-five score of a randomly drawn week.
 - Christmas Tournament wins and losses count only in the tournament: no effect on regular-season W-L, OW, standings, seeding or playoffs.
 
 ### 2026 calendar
