@@ -23,3 +23,8 @@ Source: `Preaseason Tournament Game 1 - Lineups(1).xls` (the file may differ in 
 - How yearly team numbers and past seasons are kept (`tasks/team-ids.md`).
 - Whether Excel stays the system of record for anything, and what the import and export paths are.
 - Scoring rules are in AGENTS.md and are not to be changed by this project.
+
+## Andrew's decisions (2026-12-05, after the formatted lineup export)
+- Weekly player stats (the score column in each lineup block) are always typed by hand into the workbook. The workbook's formulas take care of the display (Total is `=SUM` of the five starters). The app never exports scores.
+- The `Rosters` sheet should be generated from the rosters in the database, and must reflect trades. See `tasks/roster-export.md`.
+- Previous weeks' totals and the rest of the in-season sheet updates come later, during the season, with real examples of each change as it happens. Do not design them yet.

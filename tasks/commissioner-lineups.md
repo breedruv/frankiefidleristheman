@@ -304,3 +304,4 @@ Tests, scope and verification:
 ## Andrew's decisions on the third review (2026-12-05)
 - Lock gap: option A. Run `SELECT commissioner_sync_all_locks();` before manual corrections (recorded in AGENTS.md); no triggers. pg_cron schedule is optional.
 - Paste formatting: deferred to the workbook-recreation chat (`tasks/workbook-recreation.md`).
+- Paste formatting, update 2026-12-05: the export now reproduces the real Scoreboard formatting for B31:AA51 (borders, fonts, alignment, gray spacer rows, column widths, Total `=SUM(G33:G37)` style formulas). Source: `scripts/extract-workbook-styles.py` → `lib/lineupStyles.mjs`. Still to confirm by Andrew in real Excel: paste into a workbook copy, compare, save as .xls and run the importer preview.

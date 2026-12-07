@@ -43,7 +43,7 @@ The task file is the handoff; do not rely on the other tool's chat history. Only
 ## Access and identity
 - Public product name: **Fantasy College Basketball**. Never show "B Town Sparties" to signed-out visitors.
 - Members are Andrew and Sam (Supabase magic link, `app_metadata.member_name`). No public registration. Both are full league administrators and may enter any team's official lineup and the full scoreboard.
-- All writes require a member, enforced on the server. One exception: the unlisted `/commissioner` page. A signed-in member, or someone who enters the 4-digit `COMMISSIONER_PIN` (signed cookie, key `COMMISSIONER_SECRET`, 12 hours), may read lineup-entry data, save lineups and lock a scoring window there, and nothing else. The PIN has no brute-force protection by Andrew's choice. Every Server Action must check access itself: the proxy only allows the exact `/commissioner` path.
+- All writes require a member, enforced on the server. One exception: the unlisted `/commissioner` page. A signed-in member, or someone who enters the 4-digit `COMMISSIONER_PIN` (signed cookie, key `COMMISSIONER_SECRET`, 12 hours), may read lineup-entry data, save lineups, set the window's matchups and lock a scoring window there, and nothing else. Lineups and matchups are read-only there once the window is locked. The PIN has no brute-force protection by Andrew's choice. Every Server Action must check access itself: the proxy only allows the exact `/commissioner` path.
 - After the draft (`PRE_DRAFT_PRIVATE=false`): the public home is the scoreboard; the draft board is also public and read-only. Player pages, player research, comparison and top 10 lists are member-only. Setup and import tools stay in Admin.
 - Draft mode (`PRE_DRAFT_PRIVATE=true`): signed-out visitors see only `/draft/board` (Draft View and Roster View), read-only, with no sign-in link in its header.
 - Player Focus and Compare sit under a private Draft menu.
@@ -78,9 +78,8 @@ The task file is the handoff; do not rely on the other tool's chat history. Only
 
 ### 2026 calendar
 Scoring windows come from `fantasy_weeks` (import rows: `data/fantasy-import-2026/fantasy_weeks.csv`); their length varies.
-- Jeff Crose Memorial Christmas Tournament (double elimination): Nov. 30-Dec. 6, Dec. 7-13, Dec. 14-20, Dec. 21-31, Jan. 1-3, Jan. 4-10, and Jan. 11-14 only if a seventh round is needed.
-- Regular season: Dec. 21 through Week 15 (Feb. 19-21). There are 14 pairing weeks; the pairings by team number repeat every year (`lib/regularSeasonSchedule.mjs`). Week 15 is seeded 1v8, 2v7, 3v6, 4v5.
-- Playoffs: Feb. 22-28 (1v4, 2v3) and Mar. 1-7 (W1vW2, L1vL2).
+- Jeff Crose Memorial Christmas Tournament (double elimination): Nov. 30-Dec. 6, Dec. 7-13, Dec. 14-20, Dec. 21-31, Jan. 1-3, Jan. 4-10, and Jan. 11-14 only if a seventh round is needed. Bracket: R1 games G1-G4 = 1v2, 3v4, 5v6, 7v8 by team number. R2: W(G1)vW(G2), W(G3)vW(G4); L(G1)vL(G2), L(G3)vL(G4). R3: winners final; each R2 losers-bracket winner plays an R2 winners-bracket loser, crossed to avoid a rematch. R4: the two R3 losers-bracket winners. R5: losers final (winners-final loser v R4 winner). R6: final. R7: rematch only if the R5 winner wins R6. Teams not in a game that round are unpaired.- Regular season: Dec. 21 through Week 15 (Feb. 19-21). There are 14 pairing weeks; the pairings by team number repeat every year (`lib/regularSeasonSchedule.mjs`). Week 15 is seeded 1v8, 2v7, 3v6, 4v5.
+- Playoffs (single elimination), called Weeks 16 and 17 by the league: Feb. 22-28 (1v4, 2v3) and Mar. 1-7 (championship W1vW2, third place L1vL2).
 
 ## Data rules
 - Page visits never contact ESPN. Scheduled jobs on the 24/7 PC (not Andrew's dev PC) collect data; Vercel is a live-score failover only.
@@ -103,7 +102,7 @@ PPG (with a toggle to include or exclude `MIN = 0` games), MPG, FGM, FGA, 3PM, 3
 - **Collector PC update:** game dates are being stored as UTC days again, most likely by an old collector copy. Update it (`docs/collector.md`), then correct the stored 2027 dates.
 - Make the schedule setup more robust across seasons: regular-season pairings are fixed by team number; the tournament and Week 15 pairings are not.
 - The home dashboard still shows a proposal's first scheduled game when none is selected.
-- **Matchup winners:** `lib/matchupDecision.mjs` is tested but nothing in the app calls it. Wire it to results, advancement and manual override.
+- **Matchup winners (Phase 2 of `tasks/commissioner-matchups.md`):** `lib/matchupDecision.mjs` is tested but nothing in the app calls it. Wire it to results, advancement and manual override, then prefill the expected tournament, Week 15 and playoff pairings on `/commissioner`.
 - **Lineup lock:** the Matchup page locks each player 1 hour before tip-off; change it to the 1:00 PM rule above, keeping admin updates after the lock.
 - **Next project:** Jeff Crose Memorial Christmas Tournament page and Regular Season page with results and standings.
 - Remove the unused exhibition switches.

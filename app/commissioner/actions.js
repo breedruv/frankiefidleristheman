@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { commissionerAccess, endCommissionerSession, startCommissionerSession } from "../../lib/commissionerAuth";
-import { FANTASY_SEASON, loadWindow } from "../../lib/commissionerData";
+import { FANTASY_SEASON, loadRosterSheet, loadWindow } from "../../lib/commissionerData";
 import { validateLineup } from "../../lib/lineupRules.mjs";
+import { validatePairings } from "../../lib/matchupRules.mjs";
 import { supabase, hasSupabase } from "../../lib/supabase";
 
 const SEASON_TYPES = new Set(["christmas", "regular", "playoffs"]);
@@ -77,4 +78,39 @@ export async function saveTeamLineup({ seasonType, week, teamId, version, entrie
   }
   refresh();
   return { ok: true, version: result.version };
+}
+
+const isVersion = (value) => Array.isArray(value) && value.every((row) => Array.isArray(row) && row.length === 2 && row.every((n) => Number.isInteger(n) && n > 0));
+
+/**
+ * Replaces the window's matchups (up to four; empty slots leave teams unpaired). Members and PIN holders
+ * may do this until the window locks. `version` is the saved rows the page loaded; a change since is a conflict.
+ */
+export async function saveMatchups({ seasonType, week, slots, version }) {
+  if (!(await commissionerAccess()) || !hasSupabase) return { error: "Not allowed." };
+  const key = windowKey(seasonType, week);
+  const data = key && await loadWindow(key.seasonType, key.week);
+  if (!data) return { error: "Unknown scoring window." };
+  if (data.locked) return { error: "This week is locked.", locked: true };
+  if (!isVersion(version)) return { error: "Reload the page and try again." };
+  const checked = validatePairings(slots, data.teams.map((t) => t.teamId), new Map(data.teams.map((t) => [t.teamId, t.code])));
+  if (checked.errors.length) return { error: checked.errors.join(" "), errors: checked.errors };
+
+  const { data: result, error } = await supabase.rpc("commissioner_save_matchups", {
+    p_season: FANTASY_SEASON, p_season_type: key.seasonType, p_week: key.week, p_pairs: checked.pairs, p_expected: version
+  });
+  if (error || !result) return { error: "Could not save the matchups. Nothing was changed." };
+  if (!result.ok) {
+    if (result.error === "conflict") return { error: "Someone changed these matchups since you opened the page. Reload to see them.", conflict: true };
+    if (result.error === "locked") return { error: "This week is locked.", locked: true };
+    return { error: "Unknown scoring window." };
+  }
+  refresh();
+  return { ok: true };
+}
+
+/** Rosters (with trades) for the workbook's Rosters sheet download. Read-only. */
+export async function getRosterSheet() {
+  if (!(await commissionerAccess()) || !hasSupabase) return { error: "Not allowed." };
+  try { return { teams: await loadRosterSheet() }; } catch { return { error: "Could not load the rosters." }; }
 }

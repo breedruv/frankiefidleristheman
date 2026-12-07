@@ -22,7 +22,8 @@ function dataFixture() {
     roster: Array.from({ length: 18 }, (_, i) => ({ playerId: index * 100 + i + 1, name: `${code} Player ${String(i + 1).padStart(2, '0')}`, college: 'TEST', letters: ['C', 'F', 'G'] })),
     slots: SLOTS.map((s, i) => ({ slot: s.slot, playerId: index * 100 + i + 1, gm: null, staleGame: false, savedGameId: null }))
   }));
-  return { window, teams, pairs: teams.map((t) => ({ teamId: t.teamId, opponentId: null })), locked: false, lock: { locked: false, reason: null }, cutoff: null };
+  return { window, teams, pairs: teams.map((t) => ({ teamId: t.teamId, opponentId: null })), locked: false, lock: { locked: false, reason: null }, cutoff: null,
+    matchups: { source: 'none', pairs: [], version: [] } };
 }
 
 async function bundle(output) {
@@ -88,8 +89,71 @@ test('commissioner component in a real isolated browser', { timeout: 90000 }, as
 
     await t.test('all eight teams stay visible when every team is unpaired', async () => {
       const page = await open();
-      try { await expect(page.getByRole('region')).toHaveCount(8); await expect(page.getByRole('heading', { name: 'Not paired yet' })).toBeVisible(); }
+      try { await expect(page.getByRole('region', { name: / lineup$/ })).toHaveCount(8); await expect(page.getByRole('heading', { name: 'Not paired yet' })).toBeVisible(); }
       finally { await page.close(); }
+    });
+
+    await t.test('the matchup panel shows four slots, names unpaired teams and sends only the slots and loaded version', async () => {
+      const data = dataFixture();
+      data.matchups = { source: 'saved', pairs: [[1, 4]], version: [[1, 4], [4, 1]] };
+      const page = await open(data);
+      try {
+        const panel = page.getByRole('region', { name: 'Matchups', exact: true });
+        await expect(panel.getByRole('combobox')).toHaveCount(8);
+        await expect(panel.getByLabel('Matchup 1 first team')).toHaveValue('1');
+        await expect(panel.getByText('Not playing: BJ (2), SL (3), John B (5), DD (6), Len (7), Brandon (8)')).toBeVisible();
+        await panel.getByLabel('Matchup 2 first team').selectOption('2');
+        await expect(panel.getByText('Matchup 2: pick both teams or clear it.')).toBeVisible();
+        await expect(panel.getByRole('button', { name: 'Save matchups' })).toBeDisabled();
+        await panel.getByLabel('Matchup 2 second team').selectOption('4');
+        await expect(panel.getByText('Matchup 2: MB is already in matchup 1.')).toBeVisible();
+        await panel.getByLabel('Matchup 2 second team').selectOption('3');
+        await panel.getByRole('button', { name: 'Save matchups' }).click();
+        await expect(page.getByText('Matchups saved.', { exact: true })).toBeVisible();
+        const sent = await page.evaluate(() => window.commissionerTest.matchupSaves[0]);
+        assert.deepEqual(sent, { seasonType: 'christmas', week: 1, version: [[1, 4], [4, 1]],
+          slots: [{ a: 1, b: 4 }, { a: 2, b: 3 }, { a: null, b: null }, { a: null, b: null }] });
+      } finally { await page.close(); }
+    });
+
+    await t.test('a locked week shows the matchups read-only with no save', async () => {
+      const data = dataFixture();
+      Object.assign(data, { locked: true, lock: { locked: true, reason: 'manual' }, matchups: { source: 'saved', pairs: [[1, 4]], version: [[1, 4], [4, 1]] } });
+      const page = await open(data);
+      try {
+        const panel = page.getByRole('region', { name: 'Matchups', exact: true });
+        await expect(panel.getByLabel('Matchup 1 first team')).toBeDisabled();
+        await expect(panel.getByRole('button', { name: 'Save matchups' })).toHaveCount(0);
+      } finally { await page.close(); }
+    });
+
+    await t.test('locking discards unsaved matchup edits and shows the saved pairings', async () => {
+      const data = dataFixture();
+      data.matchups = { source: 'saved', pairs: [[1, 4]], version: [[1, 4], [4, 1]] };
+      const page = await open(data);
+      try {
+        const panel = page.getByRole('region', { name: 'Matchups', exact: true });
+        await panel.getByLabel('Matchup 1 second team').selectOption('2');
+        const locked = { ...data, locked: true, lock: { locked: true, reason: 'manual' } };
+        await page.evaluate((next) => window.commissionerTest.render(next), locked);
+        await expect(panel.getByLabel('Matchup 1 second team')).toBeDisabled();
+        await expect(panel.getByLabel('Matchup 1 second team')).toHaveValue('4');
+      } finally { await page.close(); }
+    });
+
+    await t.test('pairing or unpairing a team keeps its unsaved lineup edits', async () => {
+      const page = await open();
+      try {
+        const input = card(page).getByRole('combobox').first();
+        await input.fill('AS Player 18'); await input.press('Enter');
+        const paired = dataFixture();
+        paired.pairs = paired.pairs.map((p) => ({ ...p, opponentId: p.teamId === 1 ? 4 : p.teamId === 4 ? 1 : null }));
+        paired.matchups = { source: 'saved', pairs: [[1, 4]], version: [[1, 4], [4, 1]] };
+        await page.evaluate((next) => window.commissionerTest.render(next), paired);
+        await expect(card(page).getByRole('combobox').first()).toHaveValue('AS Player 18');
+        await page.evaluate((next) => window.commissionerTest.render(next), dataFixture());
+        await expect(card(page).getByRole('combobox').first()).toHaveValue('AS Player 18');
+      } finally { await page.close(); }
     });
 
     await t.test('typing, Tab, Enter and mouse selection commit players and advance focus', async () => {
@@ -373,9 +437,13 @@ test('commissioner component in a real isolated browser', { timeout: 90000 }, as
           const doc = new DOMParser().parseFromString(source, 'application/xml');
           if (doc.querySelector('parsererror')) throw new Error('Malformed worksheet XML');
           return {
-            cells: Object.fromEntries([...doc.querySelectorAll('c')].map((c) => [c.getAttribute('r'), {
-              text: c.textContent, style: c.getAttribute('s'), type: c.getAttribute('t')
-            }])),
+            all: [...doc.querySelectorAll('c')].map((c) => c.getAttribute('s')),
+            cells: Object.fromEntries([...doc.querySelectorAll('c')]
+              .filter((c) => c.querySelector('v, t'))
+              .map((c) => [c.getAttribute('r'), {
+                text: c.querySelector('v, t').textContent, style: c.getAttribute('s'), type: c.getAttribute('t'),
+                formula: c.querySelector('f')?.textContent
+              }])),
             merges: [...doc.querySelectorAll('mergeCell')].map((m) => m.getAttribute('ref'))
           };
         }, worksheet);
@@ -388,7 +456,7 @@ test('commissioner component in a real isolated browser', { timeout: 90000 }, as
           ][index % 4];
           expectedMerges.push(`${first}${start}:${last}${start}`);
           assert.equal(parsed.cells[`${first}${start}`].text, `${index + 1} ${team.code}`);
-          assert.equal(parsed.cells[`${first}${start}`].style, '1');
+          assert.ok(parsed.cells[`${first}${start}`].style !== null, 'team header carries the workbook formatting');
           [2, 3, 4, 5, 6, 8, 9].forEach((offset, slot) => {
             const row = start + offset;
             expectedMerges.push(`${player}${row}:${playerEnd}${row}`);
@@ -400,6 +468,7 @@ test('commissioner component in a real isolated browser', { timeout: 90000 }, as
           assert.equal(parsed.cells[`${college}${start + 7}`].text, 'a');
           assert.equal(parsed.cells[`${total}${start + 7}`].text, '0');
           assert.equal(parsed.cells[`${total}${start + 7}`].type, null, 'total must be numeric');
+          assert.equal(parsed.cells[`${total}${start + 7}`].formula, `SUM(${total}${start + 2}:${total}${start + 6})`, 'total sums the five starters, as the workbook does');
         });
         assert.equal(parsed.merges.length, 66);
         assert.deepEqual(parsed.merges.sort(), expectedMerges.sort());
@@ -408,7 +477,12 @@ test('commissioner component in a real isolated browser', { timeout: 90000 }, as
           assert.ok(!/^(A|N|O)\d+$/.test(address), `unexpected data in ${address}`);
           assert.ok(Number(address.match(/\d+$/)[0]) >= 31 && Number(address.match(/\d+$/)[0]) <= 51);
         }
-        assert.match(await archive.file('xl/styles.xml').async('string'), /<alignment horizontal="center" vertical="center"\/>/);
+        assert.equal(parsed.all.length, 21 * 26, 'every cell of B31:AA51 is written so its formatting replaces the old one');
+        assert.ok(parsed.all.every((style) => style !== null), 'every cell has a style');
+        const styles = await archive.file('xl/styles.xml').async('string');
+        assert.match(styles, /<alignment horizontal="center" vertical="bottom"\/>/);
+        assert.match(styles, /<border><left style="medium">/);
+        assert.match(styles, /<name val="Arial"\/>/);
       } finally { await page.close(); }
     });
 

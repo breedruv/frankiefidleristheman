@@ -12,5 +12,10 @@ export async function saveTeamLineup(args) {
   window.commissionerTest.saves.push(args);
   return window.commissionerTest.saveResult;
 }
+export async function saveMatchups(args) {
+  (window.commissionerTest.matchupSaves ||= []).push(args);
+  return { ok: true };
+}
+export async function getRosterSheet() { return { teams: [] }; }
 export async function lockWindow() { return { ok: true }; }
 export async function leaveCommissioner() {}

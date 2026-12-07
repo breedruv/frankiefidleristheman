@@ -2,10 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { leaveCommissioner, lockWindow, saveTeamLineup } from "./actions";
+import { getRosterSheet, leaveCommissioner, lockWindow, saveMatchups, saveTeamLineup } from "./actions";
+import { toSlots, validatePairings } from "../../lib/matchupRules.mjs";
 import { SLOTS } from "../../lib/lineupRules.mjs";
 import { buildGrid, toHtml, toTsv } from "../../lib/lineupGrid.mjs";
-import { buildXlsx } from "../../lib/lineupXlsx.mjs";
+import { buildXlsx, ROSTER_LAYOUT } from "../../lib/lineupXlsx.mjs";
+import { buildRosterGrid } from "../../lib/rosterGrid.mjs";
 import styles from "./commissioner.module.css";
 
 const norm = (text) => text.toLowerCase().replace(/[^a-z0-9 ]/g, "");
@@ -144,6 +146,59 @@ function TeamCard({ team, window, locked, onSaved, onLocked }) {
   );
 }
 
+const SOURCE_NOTE = {
+  saved: "Saved matchups.",
+  schedule: "Expected from the schedule, not saved yet.",
+  none: "No matchups saved yet."
+};
+
+/** Four matchup slots for the window; an empty slot leaves its teams unpaired. */
+function MatchupPanel({ teams, window, matchups, locked, onSaved }) {
+  const [slots, setSlots] = useState(() => toSlots(matchups.pairs));
+  const [message, setMessage] = useState(null);
+  const [pending, start] = useTransition();
+  const ids = teams.map((t) => t.teamId);
+  const codeOf = new Map(teams.map((t) => [t.teamId, t.code]));
+  const { errors } = validatePairings(slots, ids, codeOf);
+  const used = new Set(slots.flatMap((s) => [s.a, s.b]).filter(Boolean));
+  const unpaired = teams.filter((t) => !used.has(t.teamId)).map((t) => `${t.code} (${t.teamId})`);
+  const set = (index, side, value) => {
+    setMessage(null);
+    setSlots((current) => current.map((s, i) => (i === index ? { ...s, [side]: value ? Number(value) : null } : s)));
+  };
+  const save = () => start(async () => {
+    const result = await saveMatchups({ seasonType: window.season_type, week: window.week, slots, version: matchups.version });
+    // A save reloads the panel from the database, so the confirmation goes to the page status line.
+    if (result.ok) { onSaved("Matchups saved."); return; }
+    if (result.locked) { onSaved(result.error); return; }
+    setMessage({ ok: false, text: result.error });
+  });
+  const pick = (index, side) => (
+    <select aria-label={`Matchup ${index + 1} ${side === "a" ? "first" : "second"} team`} value={slots[index][side] ?? ""} disabled={locked || pending}
+      onChange={(e) => set(index, side, e.target.value)}>
+      <option value="">-</option>
+      {teams.map((t) => <option key={t.teamId} value={t.teamId}>{t.code} ({t.teamId})</option>)}
+    </select>
+  );
+  return (
+    <section className={styles.matchups} aria-label="Matchups">
+      <h2 className={styles.sub}>Matchups</h2>
+      <p className={styles.note}>{locked ? "Locked: matchups are read-only here." : SOURCE_NOTE[matchups.source]}</p>
+      <ol className={styles.pairs}>
+        {slots.map((_, i) => (
+          <li key={i}>{pick(i, "a")}<span>vs</span>{pick(i, "b")}
+            {locked ? null : <button type="button" className={styles.clear} disabled={pending || (!slots[i].a && !slots[i].b)} onClick={() => { set(i, "a", null); set(i, "b", null); }}>Clear</button>}
+          </li>
+        ))}
+      </ol>
+      {unpaired.length ? <p className={styles.note}>Not playing: {unpaired.join(", ")}</p> : null}
+      {errors.length && !locked ? <p className={styles.error}>{errors.join(" ")}</p> : null}
+      {locked ? null : <button type="button" className={styles.save} onClick={save} disabled={pending || errors.length > 0}>{pending ? "Saving..." : "Save matchups"}</button>}
+      {message ? <p className={message.ok ? styles.ok : styles.error} role="status">{message.text}</p> : null}
+    </section>
+  );
+}
+
 export default function CommissionerClient({ data, weeks, viewer }) {
   const router = useRouter();
   const { window, teams, pairs, locked, lock } = data;
@@ -186,6 +241,23 @@ export default function CommissionerClient({ data, weeks, viewer }) {
     setCopyText(null);
     setStatus("Downloaded. Open it, select B31 to AA51, Copy, then click B31 in the league workbook and Paste.");
   };
+  // The Rosters sheet comes from the database (trades included), not from this week's lineups.
+  const downloadRosters = () => start(async () => {
+    const result = await getRosterSheet();
+    if (!result.teams) { setStatus(result.error); return; }
+    let grid;
+    try { grid = buildRosterGrid(result.teams); } catch (error) { setStatus(error.message); return; }
+    const blob = await buildXlsx(grid, "blob", ROSTER_LAYOUT);
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "Rosters.xlsx";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    setCopyText(null);
+    setStatus("Downloaded. Open it, select B3 to J29, Copy, then click B3 on the Rosters sheet of the league workbook and Paste.");
+  });
   const copyAll = async () => {
     const grid = exportGrid();
     if (!grid) return;
@@ -229,16 +301,28 @@ export default function CommissionerClient({ data, weeks, viewer }) {
         : <p className={styles.note}>Locks automatically at the first tip-off of any saved lineup player{data.cutoff ? ` (currently ${new Date(data.cutoff).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" })} ET)` : ""}.</p>}
       <div className={styles.tools}>
         <button type="button" onClick={copyAll} disabled={pending} className={styles.secondary}>Copy as text</button>
+        <button type="button" onClick={downloadRosters} disabled={pending} className={styles.secondary}>Download rosters</button>
         {locked ? null : <button type="button" onClick={lockNow} disabled={pending}>Lock week</button>}
         {missing.length ? <span className={styles.note}>Not saved yet: {missing.join(", ")}</span> : null}
         {status ? <span role="status">{status}</span> : null}
       </div>
+      {/* Keyed by the saved rows and the lock, so a save, a reload or a lock starts the panel from the database again
+          (a locked panel never shows unsaved edits as if they were the official pairings). */}
+      <MatchupPanel key={`${window.season_type}:${window.week}:${locked}:${JSON.stringify(data.matchups.version)}`} teams={teams} window={window}
+        matchups={data.matchups} locked={locked} onSaved={(text) => { setStatus(text ?? null); refresh(); }} />
       {data.ignoredMoves?.length ? <p className={styles.error} role="alert">{data.ignoredMoves.length} roster move(s) name a player who was never drafted and were ignored (move ids {data.ignoredMoves.map((m) => m.id).join(", ")}). Check fantasy_roster_moves.</p> : null}
       {copyText ? <textarea className={styles.fallback} readOnly value={copyText} onFocus={(e) => e.target.select()} rows={8} /> : null}
       {/* Opponents sit side by side in the order [A, B, C, D...], so the 2-column view reads one matchup per row. */}
-      {groups.length ? <div className={styles.grid}>{groups.flat().map(card)}</div> : null}
-      {unpaired.length ? <h2 className={styles.sub}>Not paired yet</h2> : null}
-      {unpaired.length ? <div className={styles.grid}>{unpaired.map(card)}</div> : null}
+      {/* One parent for every card: when a team moves between paired and unpaired, React keeps its card
+          (and any unsaved lineup edits) by key instead of rebuilding it. */}
+      {/* A single array: React matches keys only within one list. */}
+      <div className={styles.grid}>
+        {[
+          ...groups.flat().map(card),
+          ...(unpaired.length ? [<h2 key="unpaired" className={`${styles.sub} ${styles.span}`}>Not paired yet</h2>] : []),
+          ...unpaired.map(card)
+        ]}
+      </div>
     </div>
   );
 }
