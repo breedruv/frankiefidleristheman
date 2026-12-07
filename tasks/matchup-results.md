@@ -1,6 +1,6 @@
 # Matchup results and suggested pairings (Phase 2 of commissioner matchups)
 
-Status: revised 2026-12-07 after Codex's plan check (kept below). Waiting for Andrew's answers to the four questions at the end, then build slice A. Builder: Claude. Reviewer: Codex.
+Status: revised 2026-12-07 after Codex's plan check (kept below); Andrew answered its questions the same day. Ready to build slice A. Builder: Claude. Reviewer: Codex.
 Phase 1 (the editable matchup list) is merged: `tasks/commissioner-matchups.md`.
 
 ## Goal
@@ -18,6 +18,10 @@ This also closes the AGENTS.md "Matchup winners" item (`lib/matchupDecision.mjs`
 4. Standings order: `(OW + W) - L`, then OW, then season starting-five points, then head-to-head, then season T1 totals, then season T2 totals, then a randomly drawn week's starting-five score.
 5. Results lock at the end of the week. Points scored or corrected after that never count. Only a member override changes a locked result.
 6. Results mainly show on the new member-only pages (Christmas Tournament and Regular Season, the next project). `/commissioner` shows the suggested matchups for the week, editable.
+7. Freeze at 6:00 AM ET the day after the end date. Last-day games count in full; corrections before 6 AM count, nothing after.
+8. Head-to-head among three or more tied teams: winning percentage in games among only the tied teams; teams still tied move on to season T1 totals (no restart).
+9. Random week: drawn from the regular weeks counted for that seeding (1-14 for Week 15, 1-15 for the playoffs), redrawn from the rest only if it also ties, kept once drawn.
+10. A missing lineup or box score at the freeze: "needs review", no automatic winner; Andrew or Sam decides.
 
 ## What exists today
 - Points per slot come from the database: `fantasy_lineup_details` (one team) and `fantasy_lineup_scores` (all teams) in `db/live-scoring.sql`. A blank game uses `fantasy_default_game`, which picks, in order: the first game the player actually played in the window; otherwise his earliest unfinished game; otherwise his earliest final, cancelled or postponed game. "Played" means minutes, or any points, FGA, FTA, rebounds, assists or fouls.
@@ -49,7 +53,7 @@ Postponed or cancelled games count as finished with 0 only when they are the spe
 
 **A4. Recording and freezing (pg_cron, every 15 minutes).** `record_matchup_results()`:
 - For every window not yet frozen whose start date has arrived: capture current team scores and computed results (overwriting only live rows, in one statement so it reads one consistent snapshot).
-- Freeze time (proposal, question 1): 6:00 AM ET the day after the window's end date, after the 4 AM final-stats backstop. Games that tip on the last day count in full; corrections made before the freeze count; nothing after it does.
+- Freeze time (Confirmed 7): 6:00 AM ET the day after the window's end date, after the 4 AM final-stats backstop. Games that tip on the last day count in full; corrections made before the freeze count; nothing after it does.
 - At or after the freeze time: freeze from the last capture taken at or before the freeze time. If that capture is more than an hour old (the job was down), or any input is still `waiting`, `stale` or `missing`, freeze those matchups as `review`; never freeze a partial live score as a win.
 - Frozen rows are never recomputed. Overrides live in their own columns and the recorder never touches them.
 - Each window is handled under the same advisory lock as commissioner saves and locks.
@@ -75,7 +79,7 @@ Postponed or cancelled games count as finished with 0 only when they are the spe
 ### Slice C: standings, draws, Week 15 and playoffs
 - `lib/standings.mjs` from frozen regular-season results only: W/L once per matchup, OW once per team per window, starter, T1 and T2 season totals. Christmas and playoffs never count in any standings metric, draw or seed.
 - Week 15 suggestions need Weeks 1-14 all frozen with no open review; playoffs week 1 needs Weeks 1-15; playoffs week 2 needs the two week 1 results (W1/L1 by the 1v4 game, W2/L2 by the 2v3 game). Otherwise blank with the reason.
-- Tiebreakers in the confirmed order, with head-to-head and the draw as answered in questions 2 and 3.
+- Tiebreakers in the confirmed order, with head-to-head and the draw as in Confirmed 8 and 9.
 - The draw is created only by the scheduled job or a member action, never by a read, stored with season, purpose (Week 15 or playoffs), the tied teams and the drawn week.
 - Tests: a Week 15 result that changes fourth place, a Christmas and regular window in the same dates with different lineups and winners, three-way ties, a residual tie, reloads and shuffled input.
 
@@ -85,10 +89,7 @@ Postponed or cancelled games count as finished with 0 only when they are the spe
 - Deployment order: additive SQL migration, then the app, then confirming past windows, then enabling the pg_cron job. Rollback: unschedule the job and revert the app; frozen results and draws stay.
 
 ## Questions for Andrew
-1. **The end of the week.** A game that tips on the last day counts in full, even if it ends after midnight. Results freeze at 6:00 AM ET the next morning, after the 4 AM final-stats pass. A stat correction before 6 AM counts; anything after does not. OK?
-2. **Head-to-head with three or more tied teams.** Proposal: compare wins in games among only the tied teams (by winning percentage if they played each other unequally). If that separates some but not all, the teams still tied move on to season T1 totals rather than starting over.
-3. **The random week.** Proposal: drawn from the regular weeks already counted for that seeding (Weeks 1-14 for Week 15, Weeks 1-15 for the playoffs). If the drawn week's scores also tie, draw again from the remaining weeks. Once drawn, it is kept even if later overrides change other things.
-4. **Missing data at the freeze.** If a lineup was never saved or a box score is missing at 6 AM, the matchup freezes as "Needs review" with no automatic winner, and Andrew or Sam decides. OK?
+None. Answered 2026-12-07 (Confirmed 7-10).
 
 ## Out of scope
 The Christmas Tournament and Regular Season pages themselves; changing how points are counted; lineup lock rules.

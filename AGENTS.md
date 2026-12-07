@@ -72,9 +72,9 @@ The task file is the handoff; do not rely on the other tool's chat history. Only
 - Compare T1 to T1 only when starter totals tie; compare T2 to T2 only when starter and T1 totals both tie.
 - A matchup advances automatically once both starting fives are final and one leads. On a starter tie, wait for both T1s; on a T1 tie, wait for both T2s. A tie through T2 requires review.
 - Only Andrew or Sam (members, not PIN holders) can override or reopen a decided matchup. Christmas advancement uses the final or overridden result.
-- A window's results freeze when the window ends: later stat corrections or points never change them. Only a member override changes a frozen result.
+- A window's results freeze at 6:00 AM ET the day after its end date (after the 4 AM final-stats pass). Games that tip on the last day count in full; corrections before the freeze count, and nothing after it does. A missing lineup or box score at the freeze means "needs review" with no automatic winner. Only a member override changes a frozen result.
 - OW (Overall Win) goes to the team with the highest starting-five score among all eight teams that window; on a tie, every tied team gets an OW.
-- Standings rank by `(OW + W) - L`, then OW, then season starting-five points, then head-to-head, then season T1 totals, then season T2 totals, then the starting-five score of a randomly drawn week.
+- Standings rank by `(OW + W) - L`, then OW, then season starting-five points, then head-to-head, then season T1 totals, then season T2 totals, then the starting-five score of a randomly drawn week. Head-to-head among three or more tied teams uses winning percentage in games among only the tied teams; teams still tied move on to the next criterion. The random week is drawn from the regular weeks counted for that seeding, redrawn only if it also ties, and kept once drawn.
 - Christmas Tournament wins and losses count only in the tournament: no effect on regular-season W-L, OW, standings, seeding or playoffs.
 
 ### 2026 calendar
