@@ -43,7 +43,7 @@ The task file is the handoff; do not rely on the other tool's chat history. Only
 ## Access and identity
 - Public product name: **Fantasy College Basketball**. Never show "B Town Sparties" to signed-out visitors.
 - Members are Andrew and Sam (Supabase magic link, `app_metadata.member_name`). No public registration. Both are full league administrators and may enter any team's official lineup and the full scoreboard.
-- All writes require a member, enforced on the server. One exception: the unlisted `/commissioner` page. A signed-in member, or someone who enters the 4-digit `COMMISSIONER_PIN` (signed cookie, key `COMMISSIONER_SECRET`, 12 hours), may read lineup-entry data, save lineups and lock a scoring window there, and nothing else. The PIN has no brute-force protection by Andrew's choice. Every Server Action must check access itself: the proxy only allows the exact `/commissioner` path.
+- All writes require a member, enforced on the server. One exception: the unlisted `/commissioner` page. A signed-in member, or someone who enters the 4-digit `COMMISSIONER_PIN` (signed cookie, key `COMMISSIONER_SECRET`, 12 hours), may read lineup-entry data, save lineups, set the window's matchups and lock a scoring window there, and nothing else. Lineups and matchups are read-only there once the window is locked. The PIN has no brute-force protection by Andrew's choice. Every Server Action must check access itself: the proxy only allows the exact `/commissioner` path.
 - After the draft (`PRE_DRAFT_PRIVATE=false`): the public home is the scoreboard; the draft board is also public and read-only. Player pages, player research, comparison and top 10 lists are member-only. Setup and import tools stay in Admin.
 - Draft mode (`PRE_DRAFT_PRIVATE=true`): signed-out visitors see only `/draft/board` (Draft View and Roster View), read-only, with no sign-in link in its header.
 - Player Focus and Compare sit under a private Draft menu.
@@ -102,7 +102,7 @@ PPG (with a toggle to include or exclude `MIN = 0` games), MPG, FGM, FGA, 3PM, 3
 - **Collector PC update:** game dates are being stored as UTC days again, most likely by an old collector copy. Update it (`docs/collector.md`), then correct the stored 2027 dates.
 - Make the schedule setup more robust across seasons: regular-season pairings are fixed by team number; the tournament and Week 15 pairings are not.
 - The home dashboard still shows a proposal's first scheduled game when none is selected.
-- **Matchup winners:** `lib/matchupDecision.mjs` is tested but nothing in the app calls it. Wire it to results, advancement and manual override.
+- **Matchup winners (Phase 2 of `tasks/commissioner-matchups.md`):** `lib/matchupDecision.mjs` is tested but nothing in the app calls it. Wire it to results, advancement and manual override, then prefill the expected tournament, Week 15 and playoff pairings on `/commissioner`.
 - **Lineup lock:** the Matchup page locks each player 1 hour before tip-off; change it to the 1:00 PM rule above, keeping admin updates after the lock.
 - **Next project:** Jeff Crose Memorial Christmas Tournament page and Regular Season page with results and standings.
 - Remove the unused exhibition switches.

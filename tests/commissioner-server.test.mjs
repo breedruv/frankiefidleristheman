@@ -212,3 +212,60 @@ test('save reports transaction conflicts, locks and storage errors as failures',
   const { save } = await actionFixture({ rpcError: { message: 'offline' } });
   assert.ok((await save()).error);
 });
+
+const matchupSlots = () => [{ a: 1, b: 4 }, { a: 2, b: 3 }, { a: null, b: null }, { a: null, b: null }];
+const saveMatchups = (actions, patch = {}) => actions.saveMatchups({ seasonType: 'christmas', week: 1, slots: matchupSlots(), version: [], ...patch });
+
+test('the loader gives the matchup panel its saved pairs and the version a save must match', async () => {
+  const tables = tablesFixture();
+  tables.fantasy_matchups = [
+    { ...window, fantasy_team_id: 1, opponent_fantasy_team_id: 4 },
+    { ...window, fantasy_team_id: 4, opponent_fantasy_team_id: 1 }
+  ];
+  const { data } = dataFixture({ kind: 'commissioner' }, tables);
+  const { matchups } = await data.loadWindow('christmas', 1);
+  assert.deepEqual(matchups, { source: 'saved', pairs: [[1, 4]], version: [[1, 4], [4, 1]] });
+});
+
+test('matchup save authorizes itself before any read or RPC', async () => {
+  const { actions, calls } = await actionFixture({ access: null });
+  assert.match((await saveMatchups(actions)).error, /allowed/i);
+  assert.deepEqual(calls, []);
+});
+
+test('a PIN holder can save matchups; only complete pairs and the loaded version are sent', async () => {
+  const { actions, calls } = await actionFixture({ rpcResult: { ok: true } });
+  assert.deepEqual(await saveMatchups(actions, { version: [[1, 4], [4, 1]] }), { ok: true });
+  const call = calls.find((c) => c.rpc);
+  assert.equal(call.rpc, 'commissioner_save_matchups');
+  assert.deepEqual(call.args, { p_season: 2026, p_season_type: 'christmas', p_week: 1, p_pairs: [[1, 4], [2, 3]], p_expected: [[1, 4], [4, 1]] });
+});
+
+test('matchup save refuses bad pairings, a bad version and a locked week without an RPC', async () => {
+  for (const patch of [
+    { slots: [{ a: 1, b: 1 }] },
+    { slots: [{ a: 1, b: 4 }, { a: 4, b: 2 }] },
+    { slots: [{ a: 1, b: null }] },
+    { version: 'anything' },
+    { version: [[1, 'x']] }
+  ]) {
+    const { actions, calls } = await actionFixture();
+    assert.ok((await saveMatchups(actions, patch)).error);
+    assert.equal(calls.filter((c) => c.rpc).length, 0);
+  }
+  const data = await dataFixture({ kind: 'commissioner' }).data.loadWindow('christmas', 1);
+  const { actions, calls } = await actionFixture({ data: { ...data, locked: true } });
+  assert.equal((await saveMatchups(actions)).locked, true);
+  assert.equal(calls.filter((c) => c.rpc).length, 0);
+});
+
+test('matchup save reports conflicts, locks and storage errors as failures', async () => {
+  for (const [rpcResult, flag] of [[{ ok: false, error: 'conflict' }, 'conflict'], [{ ok: false, error: 'locked' }, 'locked']]) {
+    const { actions } = await actionFixture({ rpcResult });
+    const result = await saveMatchups(actions);
+    assert.equal(result[flag], true);
+    assert.equal(result.ok, undefined);
+  }
+  const { actions } = await actionFixture({ rpcError: { message: 'offline' } });
+  assert.ok((await saveMatchups(actions)).error);
+});

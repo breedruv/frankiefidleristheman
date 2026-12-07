@@ -48,3 +48,13 @@
 .tools .secondary { background: transparent; color: var(--accent-2); border: 1px solid var(--accent-2); }
 .head .download { margin-left: auto; padding: 10px 18px; background: var(--accent-2); color: #10202d; font-weight: 700; border: 0; border-radius: 6px; cursor: pointer; }
 .head .download:disabled { opacity: 0.5; cursor: default; }
+.matchups { border: 1px solid var(--border); border-radius: 8px; padding: 4px 12px 12px; margin: 12px 0; background: var(--card); }
+.pairs { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 8px 0; padding-left: 22px; }
+@media (min-width: 700px) { .pairs { grid-template-columns: repeat(2, 1fr); } }
+@media (min-width: 1360px) { .pairs { grid-template-columns: repeat(4, 1fr); } }
+.pairs li { display: flex; gap: 8px; align-items: center; }
+.pairs span { color: var(--muted); }
+.pairs select { flex: 1; min-width: 0; padding: 6px; background: #0d1b27; color: var(--ink); border: 1px solid var(--border); border-radius: 6px; }
+.pairs select:disabled { opacity: 1; color: var(--ink); }
+.clear { padding: 4px 8px; background: transparent; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; font-size: 0.8rem; }
+.clear:disabled { opacity: 0.4; cursor: default; }

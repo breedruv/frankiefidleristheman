@@ -22,7 +22,8 @@ function dataFixture() {
     roster: Array.from({ length: 18 }, (_, i) => ({ playerId: index * 100 + i + 1, name: `${code} Player ${String(i + 1).padStart(2, '0')}`, college: 'TEST', letters: ['C', 'F', 'G'] })),
     slots: SLOTS.map((s, i) => ({ slot: s.slot, playerId: index * 100 + i + 1, gm: null, staleGame: false, savedGameId: null }))
   }));
-  return { window, teams, pairs: teams.map((t) => ({ teamId: t.teamId, opponentId: null })), locked: false, lock: { locked: false, reason: null }, cutoff: null };
+  return { window, teams, pairs: teams.map((t) => ({ teamId: t.teamId, opponentId: null })), locked: false, lock: { locked: false, reason: null }, cutoff: null,
+    matchups: { source: 'none', pairs: [], version: [] } };
 }
 
 async function bundle(output) {
@@ -88,8 +89,42 @@ test('commissioner component in a real isolated browser', { timeout: 90000 }, as
 
     await t.test('all eight teams stay visible when every team is unpaired', async () => {
       const page = await open();
-      try { await expect(page.getByRole('region')).toHaveCount(8); await expect(page.getByRole('heading', { name: 'Not paired yet' })).toBeVisible(); }
+      try { await expect(page.getByRole('region', { name: / lineup$/ })).toHaveCount(8); await expect(page.getByRole('heading', { name: 'Not paired yet' })).toBeVisible(); }
       finally { await page.close(); }
+    });
+
+    await t.test('the matchup panel shows four slots, names unpaired teams and sends only the slots and loaded version', async () => {
+      const data = dataFixture();
+      data.matchups = { source: 'saved', pairs: [[1, 4]], version: [[1, 4], [4, 1]] };
+      const page = await open(data);
+      try {
+        const panel = page.getByRole('region', { name: 'Matchups', exact: true });
+        await expect(panel.getByRole('combobox')).toHaveCount(8);
+        await expect(panel.getByLabel('Matchup 1 first team')).toHaveValue('1');
+        await expect(panel.getByText('Not playing: BJ, SL, John B, DD, Len, Brandon')).toBeVisible();
+        await panel.getByLabel('Matchup 2 first team').selectOption('2');
+        await expect(panel.getByText('Matchup 2: pick both teams or clear it.')).toBeVisible();
+        await expect(panel.getByRole('button', { name: 'Save matchups' })).toBeDisabled();
+        await panel.getByLabel('Matchup 2 second team').selectOption('4');
+        await expect(panel.getByText('Matchup 2: MB is already in matchup 1.')).toBeVisible();
+        await panel.getByLabel('Matchup 2 second team').selectOption('3');
+        await panel.getByRole('button', { name: 'Save matchups' }).click();
+        await expect(panel.getByText('Matchups saved.')).toBeVisible();
+        const sent = await page.evaluate(() => window.commissionerTest.matchupSaves[0]);
+        assert.deepEqual(sent, { seasonType: 'christmas', week: 1, version: [[1, 4], [4, 1]],
+          slots: [{ a: 1, b: 4 }, { a: 2, b: 3 }, { a: null, b: null }, { a: null, b: null }] });
+      } finally { await page.close(); }
+    });
+
+    await t.test('a locked week shows the matchups read-only with no save', async () => {
+      const data = dataFixture();
+      Object.assign(data, { locked: true, lock: { locked: true, reason: 'manual' }, matchups: { source: 'saved', pairs: [[1, 4]], version: [[1, 4], [4, 1]] } });
+      const page = await open(data);
+      try {
+        const panel = page.getByRole('region', { name: 'Matchups', exact: true });
+        await expect(panel.getByLabel('Matchup 1 first team')).toBeDisabled();
+        await expect(panel.getByRole('button', { name: 'Save matchups' })).toHaveCount(0);
+      } finally { await page.close(); }
     });
 
     await t.test('typing, Tab, Enter and mouse selection commit players and advance focus', async () => {

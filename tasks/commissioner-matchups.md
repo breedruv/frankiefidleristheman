@@ -1,6 +1,6 @@
 # Edit and add matchups on /commissioner
 
-Status: approved by Andrew 2026-12-07 (bracket mapping confirmed, build in two phases). Next: plan check by Codex, then Claude builds Phase 1. Builder: Claude. Reviewer: Codex.
+Status: Phase 1 built on branch `commissioner-matchups` (2026-12-07; Andrew skipped the plan check). Needs `db/commissioner-matchups.sql` run in Supabase, then review by Codex. Phase 2 not started. Builder: Claude. Reviewer: Codex.
 
 ## Goal
 Pairings for a scoring window can be set or changed on `/commissioner`, prefilled with the matchups the league rules expect. Today that takes SQL (Christmas Round 2 was entered that way on 2026-12-07).

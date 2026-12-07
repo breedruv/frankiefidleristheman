@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { getRosterSheet, leaveCommissioner, lockWindow, saveTeamLineup } from "./actions";
+import { getRosterSheet, leaveCommissioner, lockWindow, saveMatchups, saveTeamLineup } from "./actions";
+import { toSlots, validatePairings } from "../../lib/matchupRules.mjs";
 import { SLOTS } from "../../lib/lineupRules.mjs";
 import { buildGrid, toHtml, toTsv } from "../../lib/lineupGrid.mjs";
 import { buildXlsx, ROSTER_LAYOUT } from "../../lib/lineupXlsx.mjs";
@@ -145,6 +146,57 @@ function TeamCard({ team, window, locked, onSaved, onLocked }) {
   );
 }
 
+const SOURCE_NOTE = {
+  saved: "Saved matchups.",
+  schedule: "Expected from the schedule, not saved yet.",
+  none: "No matchups saved yet."
+};
+
+/** Four matchup slots for the window; an empty slot leaves its teams unpaired. */
+function MatchupPanel({ teams, window, matchups, locked, onSaved }) {
+  const [slots, setSlots] = useState(() => toSlots(matchups.pairs));
+  const [message, setMessage] = useState(null);
+  const [pending, start] = useTransition();
+  const ids = teams.map((t) => t.teamId);
+  const codeOf = new Map(teams.map((t) => [t.teamId, t.code]));
+  const { errors } = validatePairings(slots, ids, codeOf);
+  const used = new Set(slots.flatMap((s) => [s.a, s.b]).filter(Boolean));
+  const unpaired = teams.filter((t) => !used.has(t.teamId)).map((t) => t.code);
+  const set = (index, side, value) => {
+    setMessage(null);
+    setSlots((current) => current.map((s, i) => (i === index ? { ...s, [side]: value ? Number(value) : null } : s)));
+  };
+  const save = () => start(async () => {
+    const result = await saveMatchups({ seasonType: window.season_type, week: window.week, slots, version: matchups.version });
+    setMessage(result.ok ? { ok: true, text: "Matchups saved." } : { ok: false, text: result.error });
+    if (result.ok || result.locked) onSaved();
+  });
+  const pick = (index, side) => (
+    <select aria-label={`Matchup ${index + 1} ${side === "a" ? "first" : "second"} team`} value={slots[index][side] ?? ""} disabled={locked || pending}
+      onChange={(e) => set(index, side, e.target.value)}>
+      <option value="">-</option>
+      {teams.map((t) => <option key={t.teamId} value={t.teamId}>{t.code}</option>)}
+    </select>
+  );
+  return (
+    <section className={styles.matchups} aria-label="Matchups">
+      <h2 className={styles.sub}>Matchups</h2>
+      <p className={styles.note}>{locked ? "Locked: matchups are read-only here." : SOURCE_NOTE[matchups.source]}</p>
+      <ol className={styles.pairs}>
+        {slots.map((_, i) => (
+          <li key={i}>{pick(i, "a")}<span>vs</span>{pick(i, "b")}
+            {locked ? null : <button type="button" className={styles.clear} disabled={pending || (!slots[i].a && !slots[i].b)} onClick={() => { set(i, "a", null); set(i, "b", null); }}>Clear</button>}
+          </li>
+        ))}
+      </ol>
+      {unpaired.length ? <p className={styles.note}>Not playing: {unpaired.join(", ")}</p> : null}
+      {errors.length && !locked ? <p className={styles.error}>{errors.join(" ")}</p> : null}
+      {locked ? null : <button type="button" className={styles.save} onClick={save} disabled={pending || errors.length > 0}>{pending ? "Saving..." : "Save matchups"}</button>}
+      {message ? <p className={message.ok ? styles.ok : styles.error} role="status">{message.text}</p> : null}
+    </section>
+  );
+}
+
 export default function CommissionerClient({ data, weeks, viewer }) {
   const router = useRouter();
   const { window, teams, pairs, locked, lock } = data;
@@ -252,6 +304,9 @@ export default function CommissionerClient({ data, weeks, viewer }) {
         {missing.length ? <span className={styles.note}>Not saved yet: {missing.join(", ")}</span> : null}
         {status ? <span role="status">{status}</span> : null}
       </div>
+      {/* Keyed by the saved rows so a save or reload starts the panel from the database again. */}
+      <MatchupPanel key={`${window.season_type}:${window.week}:${JSON.stringify(data.matchups.version)}`} teams={teams} window={window}
+        matchups={data.matchups} locked={locked} onSaved={refresh} />
       {data.ignoredMoves?.length ? <p className={styles.error} role="alert">{data.ignoredMoves.length} roster move(s) name a player who was never drafted and were ignored (move ids {data.ignoredMoves.map((m) => m.id).join(", ")}). Check fantasy_roster_moves.</p> : null}
       {copyText ? <textarea className={styles.fallback} readOnly value={copyText} onFocus={(e) => e.target.select()} rows={8} /> : null}
       {/* Opponents sit side by side in the order [A, B, C, D...], so the 2-column view reads one matchup per row. */}
