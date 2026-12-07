@@ -22,7 +22,8 @@ test('commissioner SQL transaction regressions (isolated local PostgreSQL)', {
   assert.ok(['postgres:', 'postgresql:'].includes(url.protocol), 'Use a PostgreSQL URL.');
   assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(url.hostname), 'Tests require a loopback database.');
   assert.equal(url.search, '', 'Use a plain URL without query overrides such as host or search_path.');
-  const { Client } = await import('pg');
+  const pg = await import('pg');
+  const Client = pg.Client ?? pg.default.Client; // pg is CommonJS: Client is on the default export
   const schema = `commissioner_test_${randomUUID().replaceAll('-', '')}`;
   assert.match(schema, /^commissioner_test_[a-f0-9]{32}$/);
   const clients = new Set();

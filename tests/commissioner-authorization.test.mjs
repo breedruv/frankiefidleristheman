@@ -110,6 +110,7 @@ for (const file of ['app/api/player-detail/route.js', 'app/api/player-stat-avera
 const memberActions = [
   ['app/admin/import/page.jsx', ['importCsv', 'previewCsv']],
   ['app/admin/weeks/page.jsx', ['addWeeks', 'deleteWeek', 'upsertMatchup', 'deleteMatchup', 'seed2026Schedule']],
+  ['app/admin/weeks/resultsActions.js', ['setResultOverride', 'confirmResultsWindow']],
   ['app/matchup/page.jsx', ['saveLineup']]
 ];
 
@@ -127,6 +128,7 @@ for (const [file, names] of memberActions) {
         '../../components/CsvTemplateDownloads': {},
         '../components/RosterGroup': {},
         '../components/LineupSelector': {},
+        './ResultsSection': {},
         '../../../lib/fantasyCsv': { FANTASY_CSV_TABLES: [] },
         '../../../lib/auth': { currentMember },
         '../../lib/auth': { currentMember },

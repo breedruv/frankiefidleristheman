@@ -1,6 +1,6 @@
 # Matchup results and suggested pairings (Phase 2 of commissioner matchups)
 
-Status: revised 2026-12-07 after Codex's plan check (kept below); Andrew answered its questions the same day. Ready to build slice A. Builder: Claude. Reviewer: Codex.
+Status: slice A built on branch `matchup-results` (2026-12-07), waiting for Codex's review. Slices B and C not started. Builder: Claude. Reviewer: Codex.
 Phase 1 (the editable matchup list) is merged: `tasks/commissioner-matchups.md`.
 
 ## Goal
@@ -96,6 +96,15 @@ The Christmas Tournament and Regular Season pages themselves; changing how point
 
 ## Response to the plan check (Claude, 2026-12-07)
 Findings 1 to A1; 2 to Confirmed 7 and A4; 3 to A4 (15-minute captures, freeze from the last capture before the cutoff, late freeze goes to review) and A5; 4 to A2; 5 to A4 (pairing and lineup changes after freezing); 6 to A3 and A6; 7 to slice B; 8 to slice B; 9 to A3 and slice C; 10 to Confirmed 8-10 and slice C; 11 to A7; 12 to the slices and the verification section.
+
+## Slice A build notes (Claude, 2026-12-07)
+- SQL: `db/matchup-results.sql` (tables, `fantasy_slot_states`, `fantasy_decide_matchup`, capture, freeze, change flags, `record_matchup_results`, `results_confirm_window`, `results_set_override`). Not run in Supabase yet.
+- JS: `lib/matchupResults.mjs` (decision mirror, effective result, labels), `lib/resultsData.js` (member-only, read-only loader), `app/admin/weeks/resultsActions.js` (member-only override, reopen, confirm), `app/admin/weeks/ResultsSection.jsx` (results list; shows a setup message until the SQL is run).
+- Tests: `tests/matchupResults.test.mjs` (decisions, overrides, labels, member-only actions), `tests/matchup-results-storage.test.mjs` (slot states, SQL/JS parity, capture, OW ties, freeze, late freeze, needs confirmation with the real Round 1 scores, changes after freeze, overrides, concurrent overrides), and the Admin results actions added to `tests/commissioner-authorization.test.mjs`.
+- Local PostgreSQL 17 installed (portable, no admin, no service) and `npm run test:db` added. This also ran `tests/commissioner-storage.test.mjs` for the first time; it needed a one-line fix (`pg` is CommonJS) and then passed, including Phase 1's matchup save.
+- Results: `npm run test:db` 227 passed, 0 failed, 0 skipped. `npm run build` passed. Admin → Weeks checked on localhost: it loads and the results section shows the setup message.
+- Decisions made while building: a member confirming a past window freezes it from that moment's data; an override is allowed on live and frozen results; a pairing removed before the freeze drops its result (and any override on it); a pairing made after the freeze gets a "Paired after the freeze" review row. Public pages are unchanged in this slice, so A7's public no-write test moves to slice B, where the first public reader is added.
+- Deploy order once approved: run the SQL in Supabase, deploy the app, confirm or override Round 1 (and any other ended window) in Admin → Weeks, then enable pg_cron and schedule the recorder before Round 2 freezes on Dec. 14 at 6:00 AM ET.
 
 ## Plan check (Codex)
 

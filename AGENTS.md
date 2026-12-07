@@ -15,7 +15,7 @@ Next.js web app for Andrew and Sam's shared fantasy college basketball team in a
 | Codex agents and workflow | `docs/codex.md` |
 
 ## Commands
-- `npm test`: JavaScript tests. `npm run test:py`: Python tests.
+- `npm test`: JavaScript tests (database suites skip). `npm run test:db`: the same plus the database suites, against the local disposable PostgreSQL (`docs/season.md`, Database tests). `npm run test:py`: Python tests.
 - `npm run build`: production build.
 - Run the relevant tests, and the build for app changes, before calling a change done.
 
@@ -103,7 +103,7 @@ PPG (with a toggle to include or exclude `MIN = 0` games), MPG, FGM, FGA, 3PM, 3
 - **Collector PC update:** game dates are being stored as UTC days again, most likely by an old collector copy. Update it (`docs/collector.md`), then correct the stored 2027 dates.
 - Make the schedule setup more robust across seasons: regular-season pairings are fixed by team number; the tournament and Week 15 pairings are not.
 - The home dashboard still shows a proposal's first scheduled game when none is selected.
-- **Matchup winners (Phase 2 of `tasks/commissioner-matchups.md`):** `lib/matchupDecision.mjs` is tested but nothing in the app calls it. Wire it to results, advancement and manual override, then prefill the expected tournament, Week 15 and playoff pairings on `/commissioner`.
+- **Matchup results (`tasks/matchup-results.md`):** slice A (results, freezing, member overrides in Admin → Weeks) is built. Still to build: slice B (Christmas bracket suggestions on `/commissioner`, current matchup from real tournament losses) and slice C (standings, draws, Week 15 and playoff suggestions).
 - **Lineup lock:** the Matchup page locks each player 1 hour before tip-off; change it to the 1:00 PM rule above, keeping admin updates after the lock.
 - **Next project:** Jeff Crose Memorial Christmas Tournament page and Regular Season page with results and standings.
 - Remove the unused exhibition switches.
