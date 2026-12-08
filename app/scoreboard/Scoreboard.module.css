@@ -2,12 +2,21 @@
 .heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .75rem; }
 .heading h2 { margin: 0; font-family: var(--font-display), "Bebas Neue", sans-serif; font-size: 1.6rem; letter-spacing: .08em; }
 
-.picker { display: flex; min-width: 0; }
+.toolbar { display: flex; gap: .5rem; min-width: 0; }
+.picker { display: flex; flex: 1; min-width: 0; }
 .picker select { width: 100%; min-width: 0; min-height: 44px; padding: 0 .75rem; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; font-weight: 600; }
 .picker option { background: var(--card); color: var(--ink); }
 /* The picker submits on change; the button remains for browsers without script. */
 .picker button { margin-left: .5rem; }
 @media (scripting: enabled) { .picker button { display: none; } }
+
+/* The Today switch: its wrapper stays out of the board's grid. When on, today's games are marked like a highlighter. */
+.highlight { display: contents; }
+.todayButton { flex: none; min-height: 44px; padding: 0 .9rem; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--muted); font: inherit; font-weight: 700; cursor: pointer; }
+.todayButton[aria-pressed="true"] { border-color: #ffe066; background: #ffe066; color: #1a1a1a; }
+.todayButton:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.highlightOn .today .matchupLine, .highlightOn .today .statusLine { justify-self: start; padding: 0 .3rem; border-radius: 4px; background: #ffe066; color: #1a1a1a; font-weight: 700; }
+.highlightOn .right.today .matchupLine, .highlightOn .right.today .statusLine { justify-self: end; }
 
 .matchup { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: var(--card); box-shadow: var(--shadow); }
 .matchup[open] { border-color: var(--accent-2); }
@@ -49,8 +58,8 @@
    ::details-content keep the closed cards, which still open on click. */
 @media (min-width: 1000px) {
   .board { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; max-width: 1400px; }
-  .heading, .picker, .notice { grid-column: 1 / -1; }
-  .picker { max-width: 26rem; }
+  .heading, .toolbar, .notice { grid-column: 1 / -1; }
+  .toolbar { max-width: 32rem; }
 
   @supports selector(details::details-content) {
     .matchup::details-content { content-visibility: visible; }
