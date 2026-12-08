@@ -455,6 +455,20 @@ BEGIN
   RETURN jsonb_build_object('ok', true, 'version', saved_version);
 END $$;
 
+-- Everything the Admin results list shows, read in one statement so it is one consistent snapshot. Each window's
+-- snapshot is computed here from the same rows that are returned, so a confirmation names exactly what was displayed
+-- (a change followed by its reversal in between separate reads can no longer pair one page with another state's token).
+CREATE OR REPLACE FUNCTION results_preview()
+RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT jsonb_build_object(
+    'windows', COALESCE((SELECT jsonb_agg(to_jsonb(w) || jsonb_build_object('snapshot',
+      fantasy_results_token(w.season, w.season_type, w.week))) FROM fantasy_result_windows w), '[]'),
+    'results', COALESCE((SELECT jsonb_agg(to_jsonb(r) - 'inputs_hash') FROM fantasy_matchup_results r), '[]'),
+    'scores', COALESCE((SELECT jsonb_agg(jsonb_build_object('season', s.season, 'season_type', s.season_type, 'week', s.week,
+      'fantasy_team_id', s.fantasy_team_id, 'starter_points', s.starter_points, 't1_points', s.t1_points,
+      't2_points', s.t2_points, 'overall_win', s.overall_win)) FROM fantasy_team_window_scores s), '[]'))
+$$;
+
 REVOKE ALL ON FUNCTION fantasy_slot_states(INTEGER, TEXT, INTEGER, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION fantasy_results_capture(INTEGER, TEXT, INTEGER, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION fantasy_results_token(INTEGER, TEXT, INTEGER) FROM PUBLIC, anon, authenticated;
@@ -463,10 +477,12 @@ REVOKE ALL ON FUNCTION fantasy_results_flag_changes(INTEGER, TEXT, INTEGER, TIME
 REVOKE ALL ON FUNCTION record_matchup_results(TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION results_confirm_window(INTEGER, TEXT, INTEGER, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION results_set_override(INTEGER, TEXT, INTEGER, INTEGER, INTEGER, INTEGER, TEXT, BIGINT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION results_preview() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION fantasy_slot_states(INTEGER, TEXT, INTEGER, TIMESTAMPTZ) TO service_role;
 GRANT EXECUTE ON FUNCTION record_matchup_results(TIMESTAMPTZ) TO service_role;
 GRANT EXECUTE ON FUNCTION results_confirm_window(INTEGER, TEXT, INTEGER, TEXT, TEXT) TO service_role;
 GRANT EXECUTE ON FUNCTION results_set_override(INTEGER, TEXT, INTEGER, INTEGER, INTEGER, INTEGER, TEXT, BIGINT) TO service_role;
+GRANT EXECUTE ON FUNCTION results_preview() TO service_role;
 
 -- First deployment, in this order:
 -- 1. Run this file. 2. Deploy the app.

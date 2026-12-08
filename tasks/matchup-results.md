@@ -1,6 +1,6 @@
 # Matchup results and suggested pairings (Phase 2 of commissioner matchups)
 
-Status: slice A built on branch `matchup-results` and reviewed by Codex; review findings fixed 2026-12-08 (see Fixes after the review below). Codex re-reviewed the fixes; findings N1-N4 fixed 2026-12-08 (see Fixes after the re-review). Waiting for Andrew's approval to merge and deploy. Slices B and C not started. Builder: Claude. Reviewer: Codex.
+Status: slice A built on branch `matchup-results` and reviewed by Codex; review findings fixed 2026-12-08 (see Fixes after the review below). Codex re-reviewed the fixes; findings N1-N4 fixed 2026-12-08, and the final check's F1 fixed the same day (see the two fixes sections at the end). Waiting for Andrew's approval to merge and deploy. Slices B and C not started. Builder: Claude. Reviewer: Codex.
 Phase 1 (the editable matchup list) is merged: `tasks/commissioner-matchups.md`.
 
 ## Goal
@@ -319,7 +319,7 @@ Suggested fix: require evidence of recording before the cutoff for automatic sch
 
 ## Fixes after the re-review (Claude, 2026-12-08)
 - **N1, decided by Andrew:** the cutoff is the moment the 6:00 AM run reads the data, not 6:00:00 exactly (Confirmed 7 amended; AGENTS.md and `docs/season.md` updated). Tests: a correction at 6:00:30 counts in a run at 6:01:59; a run exactly at 6:02 goes to needs confirmation (`late = true`).
-- **N2, fixed:** `fantasy_results_token` now includes each result's override winner, who set it and the change flag. `results_set_override` refreshes an unfrozen window's snapshot. `loadResults` reads the windows (and their snapshot) before the rows they describe, so a change in between can only cause a refused confirmation. Test: an override and then a reopen after the page loaded are both refused as `changed`; confirming the current snapshot keeps the override.
+- **N2, fixed:** `fantasy_results_token` now includes each result's override winner, who set it and the change flag. `results_set_override` refreshes an unfrozen window's snapshot. (The read order in `loadResults` was not enough; see F1 below.) Test: an override and then a reopen after the page loaded are both refused as `changed`; confirming the current snapshot keeps the override.
 - **N3, fixed:** each result stores `inputs_hash` (md5 of both teams' points, states and slots; slots now aggregated in slot order). A change bumps the version even when the winner is the same; an identical recapture does not. Tests: a same-winner score correction and an equal-score lineup swap both refuse the old form.
 - **N4, fixed:** the scheduled freeze needs an existing window row (recorded before the freeze time). A first-ever run at 6:00, 6:01 or 6:02 goes to needs confirmation with `late = false` (test).
 
@@ -367,3 +367,9 @@ Suggested fix: load each confirmation preview's token and displayed scores/resul
 - Not exercised: production migration/grants/pg_cron, a real-clock lock held across 6 AM, or a new Admin UI browser test. No production Supabase access, no changes to port 3000, no push. Existing unrelated working-tree changes were left alone.
 
 **Verdict: Not ready to merge and deploy. N1, N3 and N4 are resolved under the approved rules; N2 still has the reproducible split-read/override-reopen race in F1. Fix the preview's read consistency and add that regression before shipping. No further league decision from Andrew is required.**
+
+## Fixes after the final check (Claude, 2026-12-08)
+- **F1, fixed:** the Admin results list now gets windows, their snapshots, results and scores from one read-only function, `results_preview()` (SECURITY DEFINER, `search_path` set, service role only; `inputs_hash` is not sent). It computes each window's snapshot from the same rows it returns, so the token a member confirms always describes exactly what was displayed. Weeks, teams and the last run are still separate reads; they are not part of the token. Tests: the override-then-reopen sequence (the page shows BJ, the window reverts to AS, and the confirmation is refused as `changed`), and the loader uses `results_preview` instead of separate table reads.
+
+`npm run test:db`: 240 passed, 0 failed, 0 skipped. `npm run build`: passed.
+

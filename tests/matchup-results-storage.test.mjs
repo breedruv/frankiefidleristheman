@@ -395,6 +395,31 @@ test('matchup results SQL (isolated local PostgreSQL)', {
     assert.equal((await results(1))[0].override_winner, 2, 'the confirmed window keeps the override it showed');
   });
 
+  await t.test('the page preview is one read: an override then a reopen in between cannot confirm a winner not shown', async () => {
+    await reset();
+    await week('christmas', 1, '2026-11-30', '2026-12-06');
+    await eightTeams(1, [77, 67, 72, 93, 91, 63, 82, 78], { pairs: [[1, 2], [3, 4], [5, 6], [7, 8]] });
+    await record(ET(8));
+    const preview = async () => (await db.query('SELECT results_preview() AS p')).rows[0].p;
+    const set = async (winner) => (await db.query("SELECT results_set_override(2026,'christmas',1,1,2,$1,'Sam',$2) AS r",
+      [winner, Number((await results(1))[0].version)])).rows[0].r;
+    const before = await preview();
+    assert.equal(before.windows[0].snapshot, await snapshotOf(1), 'the preview token is the stored one for the same rows');
+    assert.equal(before.results.find((r) => r.team_a === 1).override_winner, null);
+    assert.equal(before.results[0].inputs_hash, undefined, 'internal hash not sent to the page');
+    assert.equal((await set(2)).ok, true);                          // Sam overrides to BJ: Andrew's page shows BJ
+    const shown = await preview();
+    assert.equal(shown.results.find((r) => r.team_a === 1).override_winner, 2);
+    assert.notEqual(shown.windows[0].snapshot, before.windows[0].snapshot);
+    assert.equal((await set(null)).ok, true);                       // Sam reopens: back to the original contents
+    assert.deepEqual(await confirm(1, shown.windows[0].snapshot), { ok: false, error: 'changed' },
+      'the page showed BJ; the window now says AS');
+    const now = await preview();
+    assert.deepEqual(await confirm(1, now.windows[0].snapshot), { ok: true });
+    assert.equal((await results(1))[0].override_winner, null);
+    assert.equal(now.scores.length, 8);
+  });
+
   await t.test('a score or lineup change that keeps the same winner still invalidates an old override form', async () => {
     await reset();
     await week('christmas', 2, '2026-12-07', '2026-12-13');

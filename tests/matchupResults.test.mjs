@@ -70,6 +70,29 @@ test('a member override sends the member name and the loaded version; reopen sen
   assert.equal(calls.length, 2);
 });
 
+test('the results list reads windows, snapshots, results and scores in one call, never as separate table reads', async () => {
+  const tables = [];
+  const rpcs = [];
+  const query = (rows) => { const q = { order: () => q, limit: () => q, then: (ok) => Promise.resolve({ data: rows, error: null }).then(ok) }; return q; };
+  const { loadResults } = loadModule('lib/resultsData.js', {
+    './auth': { currentMember: async () => 'Andrew' },
+    './supabase': { hasSupabase: true, supabase: {
+      from: (table) => { tables.push(table); return { select: () => query(table === 'fantasy_teams' ? [{ fantasy_team_id: 1, short_code: 'AS' }] : []) }; },
+      rpc: async (name) => { rpcs.push(name); return { data: {
+        windows: [{ season: 2026, season_type: 'christmas', week: 1, state: 'needs_confirmation', snapshot: 'abc' }],
+        results: [{ season: 2026, season_type: 'christmas', week: 1, team_a: 1, team_b: 2, override_winner: 2 }],
+        scores: [{ season: 2026, season_type: 'christmas', week: 1, fantasy_team_id: 1, starter_points: 77 }]
+      }, error: null }; }
+    } }
+  });
+  const { windows } = await loadResults();
+  assert.deepEqual(rpcs, ['results_preview']);
+  for (const t of ['fantasy_result_windows', 'fantasy_matchup_results', 'fantasy_team_window_scores']) assert.ok(!tables.includes(t), t);
+  assert.equal(windows[0].snapshot, 'abc');
+  assert.equal(windows[0].results[0].override_winner, 2);
+  assert.equal(windows[0].scores.get(1).starter_points, 77);
+});
+
 test('confirm sends the snapshot the member was shown and refuses a malformed one', async () => {
   const { actions, calls } = actionsFixture('Andrew');
   await assert.rejects(() => actions.confirmResultsWindow(form(override)), /confirmed and frozen/);
