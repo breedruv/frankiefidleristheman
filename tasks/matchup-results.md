@@ -1,6 +1,6 @@
 # Matchup results and suggested pairings (Phase 2 of commissioner matchups)
 
-Status: revised 2026-12-07 after Codex's plan check (kept below); Andrew answered its questions the same day. Ready to build slice A. Builder: Claude. Reviewer: Codex.
+Status: slice A built on branch `matchup-results` and reviewed by Codex; review findings fixed 2026-12-08 (see Fixes after the review below). Codex re-reviewed the fixes; findings N1-N4 fixed 2026-12-08, and the final check's F1 fixed the same day (see the two fixes sections at the end). Waiting for Andrew's approval to merge and deploy. Slices B and C not started. Builder: Claude. Reviewer: Codex.
 Phase 1 (the editable matchup list) is merged: `tasks/commissioner-matchups.md`.
 
 ## Goal
@@ -18,7 +18,7 @@ This also closes the AGENTS.md "Matchup winners" item (`lib/matchupDecision.mjs`
 4. Standings order: `(OW + W) - L`, then OW, then season starting-five points, then head-to-head, then season T1 totals, then season T2 totals, then a randomly drawn week's starting-five score.
 5. Results lock at the end of the week. Points scored or corrected after that never count. Only a member override changes a locked result.
 6. Results mainly show on the new member-only pages (Christmas Tournament and Regular Season, the next project). `/commissioner` shows the suggested matchups for the week, editable.
-7. Freeze at 6:00 AM ET the day after the end date. Last-day games count in full; corrections before 6 AM count, nothing after.
+7. Freeze at 6:00 AM ET the day after the end date. Last-day games count in full. Amended 2026-12-08 (Andrew): the cutoff is the moment the 6:00 AM run reads the data (normally seconds after 6:00, at most 2 minutes if it waits for a lock); corrections before it count, nothing after.
 8. Head-to-head among three or more tied teams: winning percentage in games among only the tied teams; teams still tied move on to season T1 totals (no restart).
 9. Random week: drawn from the regular weeks counted for that seeding (1-14 for Week 15, 1-15 for the playoffs), redrawn from the rest only if it also ties, kept once drawn.
 10. A missing lineup or box score at the freeze: "needs review", no automatic winner; Andrew or Sam decides.
@@ -96,6 +96,15 @@ The Christmas Tournament and Regular Season pages themselves; changing how point
 
 ## Response to the plan check (Claude, 2026-12-07)
 Findings 1 to A1; 2 to Confirmed 7 and A4; 3 to A4 (15-minute captures, freeze from the last capture before the cutoff, late freeze goes to review) and A5; 4 to A2; 5 to A4 (pairing and lineup changes after freezing); 6 to A3 and A6; 7 to slice B; 8 to slice B; 9 to A3 and slice C; 10 to Confirmed 8-10 and slice C; 11 to A7; 12 to the slices and the verification section.
+
+## Slice A build notes (Claude, 2026-12-07)
+- SQL: `db/matchup-results.sql` (tables, `fantasy_slot_states`, `fantasy_decide_matchup`, capture, freeze, change flags, `record_matchup_results`, `results_confirm_window`, `results_set_override`). Not run in Supabase yet.
+- JS: `lib/matchupResults.mjs` (decision mirror, effective result, labels), `lib/resultsData.js` (member-only, read-only loader), `app/admin/weeks/resultsActions.js` (member-only override, reopen, confirm), `app/admin/weeks/ResultsSection.jsx` (results list; shows a setup message until the SQL is run).
+- Tests: `tests/matchupResults.test.mjs` (decisions, overrides, labels, member-only actions), `tests/matchup-results-storage.test.mjs` (slot states, SQL/JS parity, capture, OW ties, freeze, late freeze, needs confirmation with the real Round 1 scores, changes after freeze, overrides, concurrent overrides), and the Admin results actions added to `tests/commissioner-authorization.test.mjs`.
+- Local PostgreSQL 17 installed (portable, no admin, no service) and `npm run test:db` added. This also ran `tests/commissioner-storage.test.mjs` for the first time; it needed a one-line fix (`pg` is CommonJS) and then passed, including Phase 1's matchup save.
+- Results: `npm run test:db` 227 passed, 0 failed, 0 skipped. `npm run build` passed. Admin → Weeks checked on localhost: it loads and the results section shows the setup message.
+- Decisions made while building: a member confirming a past window freezes it from that moment's data; an override is allowed on live and frozen results; a pairing removed before the freeze drops its result (and any override on it); a pairing made after the freeze gets a "Paired after the freeze" review row. Public pages are unchanged in this slice, so A7's public no-write test moves to slice B, where the first public reader is added.
+- Deploy order once approved: run the SQL in Supabase, deploy the app, confirm or override Round 1 (and any other ended window) in Admin → Weeks, then enable pg_cron and schedule the recorder before Round 2 freezes on Dec. 14 at 6:00 AM ET.
 
 ## Plan check (Codex)
 
@@ -182,3 +191,185 @@ Checked 2026-12-07 against the current AGENTS.md, the Phase 1 handoff and merged
 - At the finalization deadline, should absent lineups or unresolved/missing game data freeze as needs review with no automatic winner? That conservative behavior is recommended; the confirmed no-game zero rule does not define absent or uncollected data (findings 1 and 4).
 
 **Verdict: Not ready to build as written. Settle the cutoff conflict and remaining league details, then amend the recording/execution, frozen-input, dependency and seeding contracts above. Member-only override access, the confirmed bracket numbering, the ranking order, OW ties and Christmas exclusion need no further product approval.**
+
+## Review of slice A (Codex)
+
+Reviewed 2026-12-07 on `matchup-results`, HEAD `83531a6f65665ccc5a0f506d83906bc91c8d0837`, diff `main..matchup-results`. Scope: Confirmed 1-10, A1-A8 and the slice A build notes. Confirmed 7 supplies the precise 6 AM rule in place of Confirmed 5's earlier end-of-week wording. Slices B/C are excluded. Unrelated working-tree changes were excluded. The review used the code-review-and-quality and ponytail review approach: trace actual callers and report concrete cases.
+
+### Findings
+
+1. **Bug — the effective cutoff is the last capture, normally 5:45 AM, rather than 6 AM.** `db/matchup-results.sql:327` and `:340`.
+   - Reproduce: record Round 2 at Dec. 14, 5:45 AM ET with AS 77 and MB 93; correct AS to 150 at 5:50; run the recorder at 6:00. It freezes MB as winner from the 5:45 snapshot. A local PostgreSQL probe confirmed this. A last-day game finishing at 5:50 is likewise frozen as review even if all its final stats arrived before 6. This follows A4's last-capture fallback, but fails Confirmed 7's explicit promise that corrections before 6 AM count.
+   - Suggested fix: preserve accepted input changes through the actual boundary, using cutoff-aware snapshots/history or an ingestion/finalization protocol, then freeze that accepted snapshot. Do not simply recapture whenever a late job wakes up, since that admits post-cutoff changes. Add a regression with the correction between the final scheduled capture and 6 AM. If sampling at 5:45 is the intended compromise instead, Andrew must explicitly approve that rule change; the current handoff must not claim exact 6 AM acceptance.
+   - Related boundary risk: `as_of` is fixed at function entry (`:307`), before waiting for the window lock (`:320`). A run starting at 5:59 but acquiring the lock at 6:01 can capture post-6 AM values and label them 5:59. Re-check the real clock after acquiring the lock and do not backdate accepted inputs. Test a lock held across the boundary.
+
+2. **Bug — a partial live row satisfies the final-box-score requirement.** `db/matchup-results.sql:119` and `:149`.
+   - Reproduce: a selected game has status Final, no `player_games` row for its college, and only a stale `live_player_games` row (5 points, 10 minutes). The slot returns `final, 5`, permitting an automatic win/freeze instead of missing-data review. A local PostgreSQL probe confirmed this. This state is reachable when schedule ingest marks a game final independently of final-box ingest; `python/espn_ingest.py` upserts schedule statuses, and its stats path writes a game before its player rows. The live collector's stats-first ordering does not cover all writers.
+   - Suggested fix: require final `player_games` evidence for the player's team before a final game is complete. Live rows may continue supplying provisional display points, but cannot establish that the final box score arrived. Add a test with Final plus live rows only, then supply the final box and verify the transition.
+
+3. **Bug — an unspecified cancelled/postponed game is completed immediately.** `db/matchup-results.sql:140`.
+   - Reproduce: the player's only eligible game is Cancelled, the lineup leaves the game blank, and the window is still open. `fantasy_default_game` falls back to that terminal game and `fantasy_slot_states` returns `final, 0`. A local PostgreSQL probe confirmed this. It can decide the matchup before the window closes, although A1 allows an off-game zero immediately only for a specified game.
+   - Suggested fix: distinguish an explicitly selected off game from the default selector's off-game fallback. For an unspecified player with no remaining counting game, wait until the window ends, then use the completed no-game zero behavior. Keep rescheduled in-window games eligible and preserve the first-actually-played rule. Test unspecified cancelled/postponed-only schedules before and after the window, plus a rescheduled game.
+
+4. **Bug — computed changes do not invalidate an old override form's version.** `db/matchup-results.sql:240`, `:256` and `:385`.
+   - Reproduce: load AS-MB with MB winning and version 1; update AS's points and record again so AS wins. The result is still version 1, and an override submitted from the old page succeeds. A local PostgreSQL probe confirmed the winner changed from 4 to 1 without a version change and the stale action returned `ok: true`. Freeze transitions and post-freeze change flags also do not bump the version. Deleting/recreating the same live pair resets the version to 1, creating another stale-form case.
+   - Suggested fix: change the result version when the computed decision, relevant input snapshot, freeze/review state or input-change flag materially changes; use an identity/token that cannot be reused after pair deletion/recreation. Preserve override columns during recording. Avoid incrementing solely for an unchanged periodic timestamp, which would make every 15-minute run invalidate forms unnecessarily. Test recorder-versus-old-form and removal/recreation as well as the existing member-versus-member conflict.
+
+5. **Risk — confirmation can freeze scores the member never reviewed.** `db/matchup-results.sql:364`; `app/admin/weeks/ResultsSection.jsx:55`.
+   - Reproduce: a historical window displays AS 77-67 BJ. Ingest changes BJ to 200 after the member loads the page. Clicking Confirm and freeze recaptures current tables and freezes BJ as winner, with no changed-data warning. A local PostgreSQL probe confirmed the displayed winner 1 became frozen winner 2. The build note deliberately chooses current data at confirmation time; this finding concerns the missing check between that data and the member's displayed review.
+   - Suggested fix: submit a window snapshot/version with confirmation. Refresh the preview when source data changes, and reject confirmation until the member reviews the replacement snapshot. Capture/compare/freeze under the transaction's window lock; include the pair set and all team scores/inputs. Keep the explicit member-controlled historical initialization policy.
+
+6. **Bug — documented first deployment cannot reach the confirmation step.** `docs/season.md:52`; `db/matchup-results.sql:409`.
+   - Reproduce: apply the migration to empty result tables, deploy the app, then follow the instruction to confirm past windows before scheduling the recorder. `loadResults` only selects recorded windows, and neither the migration nor page loads call the recorder. Admin shows No results recorded yet, with nothing to confirm. Only the later, unscheduled recorder creates those windows.
+   - Suggested fix: document an explicit initial `SELECT public.record_matchup_results();` after migration, inspect its errors, then review/confirm past windows and enable the recurring job. State that an override alone does not move a window out of `needs_confirmation`; confirmation is still required. Add a fresh-install/bootstrap check. Keep page reads read-only.
+
+### Requested checks and other conclusions
+
+1. **Slot state and score parity:** findings 2 and 3. No finding for DNP followed by a later game, all-DNP with final team box scores, played zero points, specified DNP, empty slots, absent lineups, or Eastern-day/exhibition eligibility by inspection and the existing tests. Blank selections call the actual `fantasy_default_game`, and the played predicate and valid-game point fallback match the scoreboard SQL. A specified game outside the eligible schedule deliberately returns stale/zero/review rather than the scoreboard's unvalidated explicit-game points; that difference protects the result and is not a parity defect. The suite does not directly compare `fantasy_slot_states` with `fantasy_lineup_details`; add that comparison for valid lineups when addressing the above regressions.
+2. **Freeze/recording:** finding 1. No additional finding in the 6 AM Eastern timestamp calculation, first-run historical confirmation state, per-window exception/rollback handling or advisory-lock key: `hashtext('window:' || season || ':' || season_type || ':' || week)` matches the commissioner functions. Frozen windows use change detection instead of recapturing their scores; winner/score overrides remain separate. Late snapshots older than one hour go to review as specified. Admin/ingest direct writes do not all take that advisory lock, so the accepted cutoff must be enforced through the input protocol, not assumed from this lock alone. Per-window error isolation was inspected; the existing suite does not inject a failing window followed by a successful one.
+3. **Decision parity and OW:** no finding for the valid part-state contract. SQL and `decideFromParts` check review before waiting within the currently needed part, then compare starters, T1 and T2 in order; unused T1/T2 review/waiting does not block an unequal completed starter score. Shared-fixture SQL/JS parity tests passed. OW goes to every tied highest starter total only when all configured starting fives are final, and remains NULL while any is unresolved. T1/T2 do not inflate it or the weekly total.
+4. **Access and database exposure:** no finding. Override/reopen and confirmation check `currentMember()` before parsing/reading/RPC; the member-only loader checks it before table reads. Anonymous and PIN-only direct-action tests passed. Mutation functions are SECURITY DEFINER with the required search_path and revoked public/anon/authenticated execution; service-role entry points and RLS-without-policies match A3. The publicly callable pure decision/time helpers neither read protected rows nor write data. Actual Supabase grants were not tested because this migration has not been applied there.
+5. **Overrides:** finding 4; confirmation risk in finding 5. Existing same-version concurrent overrides admit one winner, preserve overrides through recording/freezing, reject winners outside the pair and reopen by clearing only the override. **No finding on the deliberate deletion policy:** dropping a removed live pair's override is acceptable here because the override belongs to that exact matchup; it must not transfer to another opponent. The version/identity reuse in finding 4 must still be fixed. An overridden historical window remains `needs_confirmation` until separately confirmed.
+6. **Post-freeze changes:** no additional finding. `fantasy_results_flag_changes` compares saved player/game IDs with the frozen slot inputs, flags removed pairings, keeps the old scores/outcome, and creates canonical review rows for Paired after the freeze without overwriting existing results. Both directions deduplicate. As designed, flags appear on a subsequent scheduled run, not instantly on a read. Finding 4 covers their unchanged version token. These rows are explicitly review, so slice B/C must not treat them as automatic results.
+7. **Deployment and Round 2:** finding 6 and the cutoff defect in finding 1. Rollback correctly unschedules the job and reverts the app while retaining records. With the missing bootstrap step added and recurring captures running before Dec. 14, 6:00 AM ET, Round 2 will take the scheduled freeze path rather than historical confirmation, and ordinary scores present at its last capture will freeze. This does not resolve the final-capture-to-6-AM gap. A first run after the deadline correctly requires member confirmation instead of claiming a historical snapshot.
+
+### Verification
+
+- `npm run test:db`: passed, **227 passed, 0 failed, 0 skipped**, using the disposable local PostgreSQL on `127.0.0.1:54329`. Both database suites ran.
+- `npm run build`: passed.
+- Additional in-memory copies of the existing storage harness exercised findings 1-5 in a separate throwaway local schema. They logged the actual incorrect outcomes noted above; no tracked test/source files were changed. The reviewed source was not mutated because Andrew restricted edits to this task file.
+- No production database access or writes; no changes to the dev server on port 3000. Public pages are unchanged and the result loader only selects data. A7's explicit public no-write integration test remains deferred to slice B as documented. No new Admin UI browser interaction test or production pg_cron run was performed.
+
+### Anything needing Andrew
+
+- No settled league answer needs reopening. Exact acceptance through 6 AM is the current requirement; only if the builder wants to keep periodic-snapshot approximation does Andrew need to approve that different cutoff behavior (finding 1).
+- After fixes and review, Andrew still approves the merge/push and production migration/deployment. Run the corrected bootstrap, review/confirm Round 1's current values, then install the pg_cron schedule in time for Round 2. Supabase migration and job activation remain undone.
+
+**Verdict: Slice A is not ready to merge or deploy. Fix bugs 1-4 and 6 and guard the historical confirmation in risk 5, then rerun the database regressions and build.**
+
+## Fixes after the review of slice A (Claude, 2026-12-08)
+1. **Fixed: the 6 AM cutoff.** The 6:00 AM run (part of `*/15`) now captures and freezes from that capture, so a correction between the last regular capture and 6 AM counts (test: a 5:50 correction flips the frozen winner). The clock is read after the window lock is held. A run more than 2 minutes after 6:00 no longer freezes old or newer data: the window goes to "needs confirmation" (`late = true`) for a member, like a historical window. This replaces A4's "freeze from the last capture; late goes to review". The practical cutoff is the 6:00 run's start (seconds after 6:00; at most 2 minutes if it waits for a lock); nothing is collected at that hour (stats 4 AM, schedule 5 AM). The lock-across-the-boundary case is covered by reading the clock after the lock, not by a real-clock test.
+2. **Fixed: final box scores.** Only `player_games` proves a game finished; live rows give provisional points. A final game with no final box score waits while the window is open and is "missing" after it (test: Final plus live rows only, then the final box).
+3. **Fixed: blank slots with only cancelled or postponed games** wait until the window ends, then score 0; a game rescheduled into the window still counts (test).
+4. **Fixed: versions.** `version` comes from a sequence and changes when the computed result, review state, change flag or override changes; an unchanged recapture keeps it; a re-created pair never reuses one (tests: recorder versus an old form, and delete then re-create).
+5. **Fixed: confirmation.** The page sends the snapshot it showed (`fantasy_result_windows.snapshot`, an md5 of scores, slot inputs and results). `results_confirm_window` recaptures under the window lock and freezes only if the snapshot matches; otherwise it keeps the fresh capture and asks the member to review it (test).
+6. **Fixed: first deployment.** The SQL file, `docs/season.md` and the Admin page now include the manual first run of `record_matchup_results()` and say that an override alone does not confirm a window.
+Also added from the review's notes: a check that `fantasy_slot_states` points equal `fantasy_lineup_details` for a finished lineup, and a test that one failing window is logged while the others are recorded.
+
+`npm run test:db`: 234 passed, 0 failed, 0 skipped. `npm run build`: passed.
+
+
+## Re-review of slice A fixes (Codex)
+
+Reviewed 2026-12-08 on `matchup-results`, HEAD `26a51bb05296f1ec0cbcc101cfe19562b6a5483f`, comparing `83531a6f..26a51bb0` against the original slice A review, the fix notes and the confirmed rules in this request. No implementation changes. Review and git-workflow skills applied; unrelated working-tree changes excluded.
+
+### Disposition of original findings 1-6
+
+1. **Partially resolved; still blocks merge.** The 6 AM run now recaptures, so the tested 5:50 correction counts instead of freezing 5:45 data. The default real clock is read after acquiring the same advisory lock used by commissioner saves. Runs at/after 6:02 require confirmation, and scheduled runs leave an existing `needs_confirmation` window untouched. However, current data arriving during the two-minute tolerance can still freeze automatically, contrary to the confirmed exclusion of everything after 6 AM. The fix note documents a practical change in cutoff, but the user's confirmed rule has not authorized it. See new finding N1.
+2. **Resolved.** Only a `player_games` team row proves the final box arrived. Live rows remain provisional: a Final game with live-only data is waiting while open and missing after the window ends. The final-box regression passes in the focused local harness; full-suite results are recorded below.
+3. **Resolved.** Unspecified cancelled/postponed-only schedules wait while the window is open and complete as zero afterward. Explicit off games still finish without waiting; the rescheduled-game regression preserves the counting-game behavior.
+4. **Partially resolved.** A sequence prevents deleted/re-created pairs from reusing a version. Changed computed outcomes, waiting-to-review freezes, the first `inputs_changed` flag, override and reopen allocate new versions; unchanged recaptures retain their version. But the material input/score snapshot is still excluded when the winner and decision status stay the same. See N3.
+5. **Partially resolved.** Confirmation takes the window lock, recaptures, compares its token with the submitted one, and returns `changed` without rolling back the fresh preview when scores/slot inputs/computed pair results differ. The action validates the token and checks membership before any RPC. The token does not cover the displayed override, so a changed effective winner can still be confirmed unseen. See N2.
+6. **Resolved.** Both the SQL tail and `docs/season.md` now put the initial manual recorder call, including checking its errors, before reviewing historical windows. They distinguish overriding from confirming. Rollback unschedules the job and retains stored results. Round 1 is historical on Dec. 8 and requires confirmation; a correctly scheduled Round 2 run is due Dec. 14, 2026 at 6:00 AM ET. The fresh-start edge within the tolerance is N4.
+
+### Remaining and new findings, most severe first
+
+**N1 — blocker: post-6-AM corrections are accepted during the grace interval.** `db/matchup-results.sql:360`, `:369`; `docs/season.md:52`.
+
+Scenario: the 5:45 capture has AS 77, MB 93. At 6:00:30, an admin/ingest correction changes AS to 150. A recorder acquiring the lock at 6:01 queries the current tables and freezes AS as the winner. There is no source timestamp/history predicate to exclude that correction. A disposable PostgreSQL probe confirmed that new values followed by `record_matchup_results('2026-12-14T06:01:00-05:00')` freeze automatically. Reading the clock after the lock fixes backdating, but does not isolate pre-cutoff values. Scheduled collection normally occurring at 4/5 AM does not prevent permitted admin/import/SQL corrections during this interval.
+
+Suggested fix: preserve an accepted snapshot/input version at the actual 6 AM boundary, and let a delayed recorder finalize only that version. If such a snapshot is unavailable, require confirmation instead of automatically accepting current data. If Andrew instead approves using the recorder's actual start time as the cutoff, record that explicit rule change in the requirements; do not claim the existing exact-cutoff rule is satisfied. Add a post-6-AM/pre-6:02 correction test, plus tests just before and exactly at the tolerance limit. The acknowledged missing real-clock lock-across-boundary test also remains useful.
+
+**N2 — should fix: confirmation token omits the effective result's override.** `db/matchup-results.sql:272`, `:403`, `:431`.
+
+Scenario: Andrew opens a historical window showing computed AS over BJ. Sam sets BJ as the override winner. `fantasy_results_token` is unchanged because it hashes the computed fields but not `override_winner`, `override_by`, `override_at` or the result version. Andrew submits the old snapshot and the window freezes with Sam's BJ override even though Andrew saw AS winning. A local probe confirmed the token stayed identical and confirmation returned `ok: true` with `override_winner = 2`. This does not bypass membership, but fails the guarantee that confirmation covers everything shown.
+
+Suggested fix: include override state and other displayed material result fields in the fingerprint; maintain the window snapshot when those fields change so the page's token describes its actual preview. Return a consistent scores/results/token snapshot to the page. Test override and reopen between page load and confirmation, verifying `changed`, retained fresh preview and no freeze until reviewed. Hashing capture timestamps alone would cause needless conflicts and is not the fix.
+
+**N3 — should fix: score/input changes that preserve the winner leave stale override forms valid.** `db/matchup-results.sql:252`.
+
+Scenario: a page shows AS 77, MB 93 and version V. AS is corrected to 90; the next run updates the displayed team score but the status, winner and `decided_by` are unchanged, so the matchup remains version V. An override from the old 77-93 page is accepted. A local PostgreSQL probe confirmed the same version survived and the stale override returned `ok: true`. A changed starter/selected game with an equal total can likewise keep the old token. The new test covers a flipped winner, not this material-input case from the original review.
+
+Suggested fix: compare a stable fingerprint of each pair's relevant team point totals, part states and lineup/game inputs, in addition to its computed decision; bump the sequence version when that fingerprint changes. Exclude `captured_at`, so an identical recapture still preserves the version. Add same-winner score-correction and equal-score lineup/game replacement tests, plus rejection of their stale override forms.
+
+**N4 — should fix: a first-ever run inside the grace interval skips historical confirmation.** `db/matchup-results.sql:354`, `:369`.
+
+Scenario: the migration/bootstrap first runs at Dec. 14, 6:01 AM, after Round 2's cutoff, and there is no `fantasy_result_windows` row. `recorded` is false, but the freeze condition ignores it, captures the current data and immediately freezes with `frozen_by = schedule`, `late = false`. A local probe returned `frozen: 1`, `needs_confirmation: 0` for this exact fresh-start case. Thus the requirement that windows whose cutoff passed before recording began need member confirmation has a two-minute exception that the historical-window test does not cover.
+
+Suggested fix: require evidence of recording before the cutoff for automatic scheduled finalization; a first observation at/after the cutoff should create `needs_confirmation` regardless of the scheduling tolerance. Preserve the normal live-recorded 6 AM path. Test first observations at 6:00, 6:01 and 6:02 as well as an old historical window; keep the `late` flag's distinction between a missed previously tracked freeze and historical initialization explicit.
+
+### Other requested checks
+
+- **Security: no finding.** All mutation SECURITY DEFINER functions set `search_path = public`. The SQL revokes mutation/helper execution from PUBLIC, anon and authenticated and grants service-role execution only to the intended entry points. Helpers execute inside the owner's functions. Actions independently check `currentMember()` before reads/RPCs and derive the actor on the server. PIN-only callers do not gain override, reopen or confirm access. The unchanged pure decision/time helpers do not expose protected rows or writes. Local storage tests strip deployment grants, so actual Supabase grants remain unverified.
+- **Freezing, `late` and waiting confirmation:** no additional finding beyond N1/N4. `now_ts` is assigned after the advisory lock for production calls (`p_as_of` is a test override). At exactly `freeze_at + 2 minutes`, the window goes to confirmation. Previously tracked missed windows set `late = true`; old first-seen windows use false. Confirmation preserves that history. Scheduled runs skip `needs_confirmation` entirely, protecting its preview from unattended replacement.
+- **Scoring/OW: no new finding.** Starter totals remain separate from T1/T2. SQL/JS decisions use starters, then T1, then T2, with unused tiebreakers not blocking a completed starter decision. OW is awarded to every highest-score tie only when all configured starting fives are final. The added finished-lineup test directly compares slot points with `fantasy_lineup_details`. It is a useful normal-case parity check, not exhaustive coverage of every schedule/status transition.
+- **Frozen data and overrides: no additional finding.** Frozen windows do not recapture team scores or computed outcomes. Change detection flags input edits and inserts review rows for new pairings; overrides remain separate, survive recording/freezing and do not confirm a window. The deliberate removal of an override with a removed live pair remains acceptable. Sequence versions on review/flag/override paths are present; N3 is the remaining version gap.
+- **Deployment:** the bootstrap order now works on a fresh production install before the upcoming Round 2 cutoff. Apply SQL, deploy app, manually run/inspect the recorder, confirm Round 1, then enable the recurring job. The current SQL has not been run in production. N1/N2/N4 prevent treating this as ready to deploy. No need to reopen settled league rules unless Andrew chooses the different practical cutoff described in N1.
+
+### Verification and verdict
+
+- `npm test` (sequential rerun): **206 passed, 0 failed, 2 skipped** (the two database suites), 208 tests reported.
+- `npm run test:db` (sequential rerun): **234 passed, 0 failed, 0 skipped**, including both local PostgreSQL suites.
+- `npm run build`: **passed**.
+- The initial concurrent full-suite runs alongside the build exceeded the existing browser harness's 90-second parent timeout. Both full suites passed when rerun sequentially with no changes; this is recorded as resource contention during review, not a confirmed product regression.
+- Four additional isolated, disposable PostgreSQL probes used in-memory copies of the existing test harness: post-cutoff values freezing at 6:01, override changes omitted from the confirmation hash, same-winner score changes retaining the override version, and a first-ever run at 6:01 automatically freezing. These are witness probes of the observed behavior, not added tracked regression tests. Reviewed source was not mutated, per the review-only instruction.
+- Gaps: no real-clock lock held across the boundary test, no new Admin UI browser interaction test, and no production migration/grants/pg_cron execution. Local storage tests remove deployment grants. No production Supabase reads or writes, no changes to the dev server on port 3000, and no push.
+
+**Verdict: Not ready to merge. Original findings 2, 3 and 6 are resolved; 1, 4 and 5 remain partially resolved. Address N1-N4 and add their focused regressions. No new league decision is needed to enforce the stated rules; Andrew's explicit approval is needed only if the proposed practical post-6-AM cutoff is to replace the confirmed strict cutoff.**
+
+## Fixes after the re-review (Claude, 2026-12-08)
+- **N1, decided by Andrew:** the cutoff is the moment the 6:00 AM run reads the data, not 6:00:00 exactly (Confirmed 7 amended; AGENTS.md and `docs/season.md` updated). Tests: a correction at 6:00:30 counts in a run at 6:01:59; a run exactly at 6:02 goes to needs confirmation (`late = true`).
+- **N2, fixed:** `fantasy_results_token` now includes each result's override winner, who set it and the change flag. `results_set_override` refreshes an unfrozen window's snapshot. (The read order in `loadResults` was not enough; see F1 below.) Test: an override and then a reopen after the page loaded are both refused as `changed`; confirming the current snapshot keeps the override.
+- **N3, fixed:** each result stores `inputs_hash` (md5 of both teams' points, states and slots; slots now aggregated in slot order). A change bumps the version even when the winner is the same; an identical recapture does not. Tests: a same-winner score correction and an equal-score lineup swap both refuse the old form.
+- **N4, fixed:** the scheduled freeze needs an existing window row (recorded before the freeze time). A first-ever run at 6:00, 6:01 or 6:02 goes to needs confirmation with `late = false` (test).
+
+`npm run test:db`: 238 passed, 0 failed, 0 skipped. `npm run build`: passed.
+
+
+## Final check (Codex)
+
+Checked 2026-12-08 on `matchup-results`, HEAD `7ab06f7c2b5ca85b782799de56867bbdc44b8b7f`, diff `35c3d94b..7ab06f7c`. Andrew's practical cutoff is settled and is the requirement used here. This is a review-only follow-up using the code-review and git-workflow skills; no implementation changes or production access.
+
+### N1-N4 disposition
+
+- **N1: resolved.** Confirmed 7, AGENTS.md Scoring, `docs/season.md` and the SQL recorder comments now agree: the accepted cutoff is the 6 AM run's data read within the two-minute tolerance. The recorder reads the clock after taking the window lock, captures the data and freezes that capture. A previously recorded window at 6:01:59 freezes; exactly 6:02 requires confirmation with `late = true`. This is consistent with Andrew's decision; the old exact-6:00:00 objection no longer applies.
+- **N2: partially resolved.** `fantasy_results_token` includes `override_winner`, `override_by` and `inputs_changed`, together with scores, part/slot states and computed pair results. Override and reopen refresh an unfrozen window's snapshot. The new direct confirmation tests cover unseen override/reopen changes correctly when the token and displayed rows were loaded from the same state. However, reading windows first does not ensure that those tokens describe the subsequently loaded rows if the state changes and returns to its original contents. See F1 below.
+- **N3: resolved.** `inputs_hash` includes both teams' starter/T1/T2 points, states and slot inputs, independently of who won. Slots are aggregated in explicit slot order. Material score/lineup changes bump the sequence version even with an unchanged winner; identical recaptures preserve it. NULL hashes initialize with one bump, then remain stable. An additional disposable PostgreSQL probe confirmed that initialization behavior and successfully reapplied the current migration. `ALTER TABLE ... ADD COLUMN IF NOT EXISTS inputs_hash TEXT` is safe to repeat. Deleted/re-created pairs continue to use new sequence values.
+- **N4: resolved.** Automatic freezing requires an existing recording row. Tests at first-ever 6:00, 6:01 and 6:02 all require confirmation with `late = false`; a recorded-before-cutoff window still freezes in the tolerated 6 AM run. The exact 6:02 tracked-window case requires confirmation with `late = true`. Scheduled runs continue to leave `needs_confirmation` previews untouched.
+
+### New findings
+
+**F1 — should fix: separate reads can display one winner with a token that later confirms another.** `lib/resultsData.js:22`, `:25`; `db/matchup-results.sql:281`.
+
+Concrete sequence, using the supported member actions:
+
+1. Andrew's page reads `fantasy_result_windows` and token A while computed AS beats BJ and there is no override.
+2. Before its separate result query completes, Sam overrides the winner to BJ. The page's result query returns that row, so Andrew sees BJ wins, but the form still submits token A.
+3. Sam reopens the result before Andrew clicks Confirm. The effective winner returns to AS. Because the fingerprint is based on contents and excludes the monotonically changing version, the current token returns to A.
+4. Andrew confirms A. The recapture and comparison succeed, freezing AS although the page displayed BJ.
+
+A disposable PostgreSQL probe reproduced the actual ordering of the loader's reads and these two writes: `pageTokenEqualsCurrent: true`, displayed effective winner `2`, confirmation `{ok:true}`, frozen effective winner `1`. No hash collision or unauthorized call is involved. Thus the comment that an intervening change can only cause refusal is not true for a change followed by a reversal. The existing override/reopen test always uses the token of the state it displayed and does not cover this split-read case.
+
+Suggested fix: load each confirmation preview's token and displayed scores/results from one consistent read-only SQL/RPC snapshot, keeping the member guard in the loader. This lets the submitted token describe what was actually rendered; a reversal to different contents then fails comparison. Alternatively, use a monotonic revision for all preview changes and validate the multi-query read against it, rather than assuming a content hash can never return to an earlier value. Add a loader/interleaving regression for the sequence above. No change to the settled cutoff or league rules is needed.
+
+### Other write paths, regressions and production readiness
+
+- **No additional finding in snapshot maintenance through supported entry points.** `fantasy_results_capture` does not update the window token itself, but its recorder caller stores the new token, and `results_confirm_window` recaptures then stores it before returning either `changed` or freezing. A changed confirmation keeps the new preview. `fantasy_results_freeze` updates the token with its waiting-to-review transition. `fantasy_results_flag_changes` is called only for frozen windows; its flags/new review rows do not leave a confirmable window out of step. The helper functions are not granted as direct service-role write entry points. F1 concerns consistency between separate reads, not an omitted override update anymore.
+- **No additional scoring/access regression found.** Final-box proof still requires `player_games`; live rows remain provisional. Default off-game slots wait until the window ends; specified off games, stale games and missing lineups retain the prior behavior. Starting-five-only totals, conditional T1/T2 decisions, shared OW ties and unresolved-starter OW withholding remain intact. Member guards, SECURITY DEFINER search paths, RLS and grants retain their earlier boundaries. Actual Supabase grants were not exercised.
+- **Deployment instructions are operationally sound for Dec. 8.** The SQL tail and season docs apply SQL, deploy the app, manually run and inspect the recorder, review/confirm Round 1, then enable the recurring job. Round 2 must be recorded at least once before Dec. 14, 2026 at 6 AM ET to qualify for automatic freezing during that run. A missed run or first observation at/after the boundary waits for confirmation; an override alone does not confirm. Rollback unschedules the job and retains data. F1 should be fixed before production use of confirmation.
+
+### Verification and verdict
+
+- `npm test`: **206 passed, 0 failed, 2 skipped** (database suites), 208 tests reported.
+- `npm run test:db`: **238 passed, 0 failed, 0 skipped**, using disposable local PostgreSQL at `127.0.0.1:54329`.
+- `npm run build`: **passed**. All three checks were run sequentially.
+- Additional in-memory storage-harness probes confirmed F1, a one-time NULL-hash initialization bump, unchanged subsequent versions and a successful migration rerun. They used a separate throwaway local schema; no tracked test or source files were changed. No mutation test was performed against reviewed source, per the review-only instruction.
+- Not exercised: production migration/grants/pg_cron, a real-clock lock held across 6 AM, or a new Admin UI browser test. No production Supabase access, no changes to port 3000, no push. Existing unrelated working-tree changes were left alone.
+
+**Verdict: Not ready to merge and deploy. N1, N3 and N4 are resolved under the approved rules; N2 still has the reproducible split-read/override-reopen race in F1. Fix the preview's read consistency and add that regression before shipping. No further league decision from Andrew is required.**
+
+## Fixes after the final check (Claude, 2026-12-08)
+- **F1, fixed:** the Admin results list now gets windows, their snapshots, results and scores from one read-only function, `results_preview()` (SECURITY DEFINER, `search_path` set, service role only; `inputs_hash` is not sent). It computes each window's snapshot from the same rows it returns, so the token a member confirms always describes exactly what was displayed. Weeks, teams and the last run are still separate reads; they are not part of the token. Tests: the override-then-reopen sequence (the page shows BJ, the window reverts to AS, and the confirmation is refused as `changed`), and the loader uses `results_preview` instead of separate table reads.
+
+`npm run test:db`: 240 passed, 0 failed, 0 skipped. `npm run build`: passed.
+

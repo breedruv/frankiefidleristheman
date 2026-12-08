@@ -5,6 +5,7 @@ import { currentMember } from "../../../lib/auth";
 import { draftOrders, normalizeTeam } from "../../../lib/draftRules.mjs";
 import { buildRegularSeasonMatchups } from "../../../lib/regularSeasonSchedule.mjs";
 import { seasonCalendar } from "../../../lib/seasonCalendar.mjs";
+import ResultsSection from "./ResultsSection";
 
 export const dynamic = "force-dynamic";
 
@@ -216,6 +217,7 @@ async function seed2026Schedule() {
 }
 
 export default async function AdminWeeksPage({ searchParams }) {
+  const resultsMessage = typeof (await searchParams)?.results_msg === "string" ? (await searchParams).results_msg : null;
   const season = Number(searchParams?.season) || currentSeason();
   const seasonType =
     typeof searchParams?.season_type === "string" ? searchParams.season_type : "regular";
@@ -415,6 +417,8 @@ export default async function AdminWeeksPage({ searchParams }) {
           </tbody>
         </table>
       </section>
+
+      <ResultsSection message={resultsMessage} />
     </div>
   );
 }

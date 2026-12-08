@@ -15,7 +15,7 @@ Next.js web app for Andrew and Sam's shared fantasy college basketball team in a
 | Codex agents and workflow | `docs/codex.md` |
 
 ## Commands
-- `npm test`: JavaScript tests. `npm run test:py`: Python tests.
+- `npm test`: JavaScript tests (database suites skip). `npm run test:db`: the same plus the database suites, against the local disposable PostgreSQL (`docs/season.md`, Database tests). `npm run test:py`: Python tests.
 - `npm run build`: production build.
 - Run the relevant tests, and the build for app changes, before calling a change done.
 
@@ -72,7 +72,7 @@ The task file is the handoff; do not rely on the other tool's chat history. Only
 - Compare T1 to T1 only when starter totals tie; compare T2 to T2 only when starter and T1 totals both tie.
 - A matchup advances automatically once both starting fives are final and one leads. On a starter tie, wait for both T1s; on a T1 tie, wait for both T2s. A tie through T2 requires review.
 - Only Andrew or Sam (members, not PIN holders) can override or reopen a decided matchup. Christmas advancement uses the final or overridden result.
-- A window's results freeze at 6:00 AM ET the day after its end date (after the 4 AM final-stats pass). Games that tip on the last day count in full; corrections before the freeze count, and nothing after it does. A missing lineup or box score at the freeze means "needs review" with no automatic winner. Only a member override changes a frozen result.
+- A window's results freeze at 6:00 AM ET the day after its end date (after the 4 AM final-stats pass). Games that tip on the last day count in full. The cutoff is the moment the 6:00 AM run reads the data (normally seconds after 6:00, at most 2 minutes): corrections before it count, nothing after. A missing lineup or box score at the freeze means "needs review" with no automatic winner. If the 6 AM run is missed, the window waits for Andrew or Sam to confirm its scores instead of freezing later data. Only a member override changes a frozen result.
 - OW (Overall Win) goes to the team with the highest starting-five score among all eight teams that window; on a tie, every tied team gets an OW.
 - Standings rank by `(OW + W) - L`, then OW, then season starting-five points, then head-to-head, then season T1 totals, then season T2 totals, then the starting-five score of a randomly drawn week. Head-to-head among three or more tied teams uses winning percentage in games among only the tied teams; teams still tied move on to the next criterion. The random week is drawn from the regular weeks counted for that seeding, redrawn only if it also ties, and kept once drawn.
 - Christmas Tournament wins and losses count only in the tournament: no effect on regular-season W-L, OW, standings, seeding or playoffs.
@@ -103,7 +103,7 @@ PPG (with a toggle to include or exclude `MIN = 0` games), MPG, FGM, FGA, 3PM, 3
 - **Collector PC update:** game dates are being stored as UTC days again, most likely by an old collector copy. Update it (`docs/collector.md`), then correct the stored 2027 dates.
 - Make the schedule setup more robust across seasons: regular-season pairings are fixed by team number; the tournament and Week 15 pairings are not.
 - The home dashboard still shows a proposal's first scheduled game when none is selected.
-- **Matchup winners (Phase 2 of `tasks/commissioner-matchups.md`):** `lib/matchupDecision.mjs` is tested but nothing in the app calls it. Wire it to results, advancement and manual override, then prefill the expected tournament, Week 15 and playoff pairings on `/commissioner`.
+- **Matchup results (`tasks/matchup-results.md`):** slice A (results, freezing, member overrides in Admin → Weeks) is built. Still to build: slice B (Christmas bracket suggestions on `/commissioner`, current matchup from real tournament losses) and slice C (standings, draws, Week 15 and playoff suggestions).
 - **Lineup lock:** the Matchup page locks each player 1 hour before tip-off; change it to the 1:00 PM rule above, keeping admin updates after the lock.
 - **Next project:** Jeff Crose Memorial Christmas Tournament page and Regular Season page with results and standings.
 - Remove the unused exhibition switches.
