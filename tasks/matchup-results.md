@@ -1,6 +1,6 @@
 # Matchup results and suggested pairings (Phase 2 of commissioner matchups)
 
-Status: slice A built on branch `matchup-results` and reviewed by Codex; review findings fixed 2026-12-08 (see Fixes after the review below). Waiting for Andrew's approval to merge and deploy. Slices B and C not started. Builder: Claude. Reviewer: Codex.
+Status: slice A built on branch `matchup-results` and reviewed by Codex; review findings fixed 2026-12-08 (see Fixes after the review below). Codex re-reviewed the fixes; findings N1-N4 fixed 2026-12-08 (see Fixes after the re-review). Waiting for Andrew's approval to merge and deploy. Slices B and C not started. Builder: Claude. Reviewer: Codex.
 Phase 1 (the editable matchup list) is merged: `tasks/commissioner-matchups.md`.
 
 ## Goal
@@ -18,7 +18,7 @@ This also closes the AGENTS.md "Matchup winners" item (`lib/matchupDecision.mjs`
 4. Standings order: `(OW + W) - L`, then OW, then season starting-five points, then head-to-head, then season T1 totals, then season T2 totals, then a randomly drawn week's starting-five score.
 5. Results lock at the end of the week. Points scored or corrected after that never count. Only a member override changes a locked result.
 6. Results mainly show on the new member-only pages (Christmas Tournament and Regular Season, the next project). `/commissioner` shows the suggested matchups for the week, editable.
-7. Freeze at 6:00 AM ET the day after the end date. Last-day games count in full; corrections before 6 AM count, nothing after.
+7. Freeze at 6:00 AM ET the day after the end date. Last-day games count in full. Amended 2026-12-08 (Andrew): the cutoff is the moment the 6:00 AM run reads the data (normally seconds after 6:00, at most 2 minutes if it waits for a lock); corrections before it count, nothing after.
 8. Head-to-head among three or more tied teams: winning percentage in games among only the tied teams; teams still tied move on to season T1 totals (no restart).
 9. Random week: drawn from the regular weeks counted for that seeding (1-14 for Week 15, 1-15 for the playoffs), redrawn from the rest only if it also ties, kept once drawn.
 10. A missing lineup or box score at the freeze: "needs review", no automatic winner; Andrew or Sam decides.
@@ -316,3 +316,12 @@ Suggested fix: require evidence of recording before the cutoff for automatic sch
 - Gaps: no real-clock lock held across the boundary test, no new Admin UI browser interaction test, and no production migration/grants/pg_cron execution. Local storage tests remove deployment grants. No production Supabase reads or writes, no changes to the dev server on port 3000, and no push.
 
 **Verdict: Not ready to merge. Original findings 2, 3 and 6 are resolved; 1, 4 and 5 remain partially resolved. Address N1-N4 and add their focused regressions. No new league decision is needed to enforce the stated rules; Andrew's explicit approval is needed only if the proposed practical post-6-AM cutoff is to replace the confirmed strict cutoff.**
+
+## Fixes after the re-review (Claude, 2026-12-08)
+- **N1, decided by Andrew:** the cutoff is the moment the 6:00 AM run reads the data, not 6:00:00 exactly (Confirmed 7 amended; AGENTS.md and `docs/season.md` updated). Tests: a correction at 6:00:30 counts in a run at 6:01:59; a run exactly at 6:02 goes to needs confirmation (`late = true`).
+- **N2, fixed:** `fantasy_results_token` now includes each result's override winner, who set it and the change flag. `results_set_override` refreshes an unfrozen window's snapshot. `loadResults` reads the windows (and their snapshot) before the rows they describe, so a change in between can only cause a refused confirmation. Test: an override and then a reopen after the page loaded are both refused as `changed`; confirming the current snapshot keeps the override.
+- **N3, fixed:** each result stores `inputs_hash` (md5 of both teams' points, states and slots; slots now aggregated in slot order). A change bumps the version even when the winner is the same; an identical recapture does not. Tests: a same-winner score correction and an equal-score lineup swap both refuse the old form.
+- **N4, fixed:** the scheduled freeze needs an existing window row (recorded before the freeze time). A first-ever run at 6:00, 6:01 or 6:02 goes to needs confirmation with `late = false` (test).
+
+`npm run test:db`: 238 passed, 0 failed, 0 skipped. `npm run build`: passed.
+

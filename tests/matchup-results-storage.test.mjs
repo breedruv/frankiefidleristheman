@@ -345,6 +345,78 @@ test('matchup results SQL (isolated local PostgreSQL)', {
     assert.notEqual(Number((await results())[1].version), v2, 'a re-created pair never reuses a version');
   });
 
+  await t.test('the cutoff is when the 6:00 run reads the data, within 2 minutes; at 6:02 a member confirms', async () => {
+    await reset();
+    await week('christmas', 2, '2026-12-07', '2026-12-13');
+    await eightTeams(2, [77, 67, 72, 93, 91, 63, 82, 78]);
+    await record(ET(14, '05:45'));
+    await stat(20100, 100, 150);                                   // a correction at 6:00:30, before the run reads it (amended Confirmed 7)
+    assert.equal((await record('2026-12-14T06:01:59-05:00')).frozen, 1);
+    assert.equal((await results())[0].winner, 1);
+
+    await week('christmas', 3, '2026-12-14', '2026-12-20');
+    await eightTeams(3, [71, 61, 51, 41, 31, 21, 11, 6]);
+    await record(ET(21, '05:45'));
+    const atLimit = await record(ET(21, '06:02'));                  // exactly at the tolerance limit: no automatic freeze
+    assert.equal(atLimit.frozen, 0); assert.equal(atLimit.needs_confirmation, 1);
+    const w = await windowState(3);
+    assert.equal(w.state, 'needs_confirmation'); assert.equal(w.late, true);
+  });
+
+  await t.test('a first-ever run after the freeze time waits for a member, even inside the 6:00 tolerance', async () => {
+    for (const time of ['06:00', '06:01', '06:02']) {
+      await reset();
+      await week('christmas', 2, '2026-12-07', '2026-12-13');
+      await eightTeams(2, [77, 67, 72, 93, 91, 63, 82, 78]);
+      const run = await record(ET(14, time));
+      assert.equal(run.frozen, 0, `first run at ${time}`); assert.equal(run.needs_confirmation, 1);
+      const w = await windowState();
+      assert.equal(w.state, 'needs_confirmation'); assert.equal(w.late, false, 'historical, not a missed tracked freeze');
+    }
+  });
+
+  await t.test('a confirmation is refused after an override or reopen the member did not see', async () => {
+    await reset();
+    await week('christmas', 1, '2026-11-30', '2026-12-06');
+    await eightTeams(1, [77, 67, 72, 93, 91, 63, 82, 78], { pairs: [[1, 2], [3, 4], [5, 6], [7, 8]] });
+    await record(ET(8));
+    const shown = await snapshotOf(1);                             // Andrew loads the page: AS (1) beats BJ (2)
+    const set = async (winner) => (await db.query("SELECT results_set_override(2026,'christmas',1,1,2,$1,'Sam',$2) AS r",
+      [winner, Number((await results(1))[0].version)])).rows[0].r;
+    assert.equal((await set(2)).ok, true);                         // Sam overrides to BJ
+    assert.deepEqual(await confirm(1, shown), { ok: false, error: 'changed' });
+    assert.equal((await windowState(1)).state, 'needs_confirmation');
+    const withOverride = await snapshotOf(1);
+    assert.notEqual(withOverride, shown, 'the stored snapshot follows the override');
+    assert.equal((await set(null)).ok, true);                      // and a reopen is a change too
+    assert.deepEqual(await confirm(1, withOverride), { ok: false, error: 'changed' });
+    assert.equal((await set(2)).ok, true);
+    assert.deepEqual(await confirm(1, await snapshotOf(1)), { ok: true });
+    assert.equal((await results(1))[0].override_winner, 2, 'the confirmed window keeps the override it showed');
+  });
+
+  await t.test('a score or lineup change that keeps the same winner still invalidates an old override form', async () => {
+    await reset();
+    await week('christmas', 2, '2026-12-07', '2026-12-13');
+    await eightTeams(2, [77, 67, 72, 93, 91, 63, 82, 78]);
+    await record(ET(9));
+    const v0 = Number((await results())[0].version);
+    await stat(20100, 100, 90);                                    // AS corrected 77 -> 90, MB (93) still wins
+    await record(ET(9, '12:15'));
+    const v1 = Number((await results())[0].version);
+    assert.equal((await results())[0].winner, 4); assert.notEqual(v1, v0);
+    assert.deepEqual(await db.query("SELECT results_set_override(2026,'christmas',2,1,4,1,'Sam',$1) AS r", [v0]).then((x) => x.rows[0].r),
+      { ok: false, error: 'conflict' });
+    // Swap AS's center for a new player who scored the same 90: totals equal, inputs differ.
+    await player(150); await game(20150, 150, ET(8, '19:00'), 'Final'); await stat(20150, 150, 90);
+    await db.query('UPDATE fantasy_lineups SET center_id=150 WHERE week=2 AND fantasy_team_id=1');
+    await record(ET(9, '12:30'));
+    const v2 = Number((await results())[0].version);
+    assert.notEqual(v2, v1, 'an equal-score lineup change is still a change');
+    await record(ET(9, '12:45'));
+    assert.equal(Number((await results())[0].version), v2, 'an identical recapture keeps the version');
+  });
+
   await t.test('two members overriding from the same page version: exactly one wins', async () => {
     const a = await connect();
     const b = await connect();

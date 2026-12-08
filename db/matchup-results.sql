@@ -39,7 +39,8 @@ CREATE TABLE IF NOT EXISTS fantasy_team_window_scores (
 );
 
 -- One row per matchup, lower team id first. The recorder writes only the computed columns; overrides are members' alone.
--- version comes from a sequence: it changes whenever the computed result, review state, change flag or override changes,
+-- version comes from a sequence: it changes whenever either team's scores or lineup inputs, the computed result, review
+-- state, change flag or override changes,
 -- and a deleted and re-created pair never gets an old number back, so a stale override form is always refused.
 CREATE SEQUENCE IF NOT EXISTS fantasy_matchup_results_version_seq;
 CREATE TABLE IF NOT EXISTS fantasy_matchup_results (
@@ -57,6 +58,7 @@ CREATE TABLE IF NOT EXISTS fantasy_matchup_results (
   override_by TEXT,
   override_at TIMESTAMPTZ,
   inputs_changed BOOLEAN NOT NULL DEFAULT FALSE,
+  inputs_hash TEXT,                     -- md5 of both teams' points, states and slots as last captured
   version BIGINT NOT NULL DEFAULT nextval('fantasy_matchup_results_version_seq'),
   captured_at TIMESTAMPTZ NOT NULL,
   PRIMARY KEY (season, season_type, week, team_a, team_b),
@@ -73,6 +75,8 @@ CREATE TABLE IF NOT EXISTS fantasy_results_runs (
   needs_confirmation INTEGER NOT NULL DEFAULT 0,
   errors JSONB NOT NULL DEFAULT '[]'
 );
+
+ALTER TABLE fantasy_matchup_results ADD COLUMN IF NOT EXISTS inputs_hash TEXT;   -- for tables created before it existed
 
 ALTER TABLE fantasy_result_windows ENABLE ROW LEVEL SECURITY;      -- no policies: service role only
 ALTER TABLE fantasy_team_window_scores ENABLE ROW LEVEL SECURITY;
@@ -215,7 +219,7 @@ BEGIN
       MAX(ps.state) FILTER (WHERE ps.part = 't1') AS t1_state,
       MAX(ps.state) FILTER (WHERE ps.part = 't2') AS t2_state,
       (SELECT jsonb_agg(jsonb_build_object('slot', x.slot, 'player_id', x.player_id, 'saved_game_id', x.saved_game_id,
-         'game_id', x.game_id, 'points', x.points, 'state', x.state)) FROM s x WHERE x.fantasy_team_id = t.fantasy_team_id) AS slots
+         'game_id', x.game_id, 'points', x.points, 'state', x.state) ORDER BY x.slot) FROM s x WHERE x.fantasy_team_id = t.fantasy_team_id) AS slots
     FROM fantasy_teams t JOIN part_state ps ON ps.fantasy_team_id = t.fantasy_team_id
     GROUP BY t.fantasy_team_id
   ), ow AS (
@@ -239,20 +243,24 @@ BEGIN
     SELECT fantasy_team_id, jsonb_build_object('team', fantasy_team_id,
       'starters', jsonb_build_object('points', starter_points, 'state', starters_state),
       't1', jsonb_build_object('points', t1_points, 'state', t1_state),
-      't2', jsonb_build_object('points', t2_points, 'state', t2_state)) AS doc
+      't2', jsonb_build_object('points', t2_points, 'state', t2_state)) AS doc, slots
     FROM fantasy_team_window_scores WHERE season = p_season AND season_type = p_season_type AND week = p_week
   ), decided AS (
-    SELECT pairs.*, fantasy_decide_matchup(a.doc, b.doc) AS d
+    SELECT pairs.*, fantasy_decide_matchup(a.doc, b.doc) AS d,
+      md5(jsonb_build_array(a.doc, a.slots, b.doc, b.slots)::TEXT) AS inputs_hash
     FROM pairs JOIN side a ON a.fantasy_team_id = pairs.team_a JOIN side b ON b.fantasy_team_id = pairs.team_b
   )
-  INSERT INTO fantasy_matchup_results AS r (season, season_type, week, team_a, team_b, status, waiting_for, winner, decided_by, review_reason, captured_at)
+  INSERT INTO fantasy_matchup_results AS r (season, season_type, week, team_a, team_b, status, waiting_for, winner, decided_by, review_reason, inputs_hash, captured_at)
   SELECT p_season, p_season_type, p_week, team_a, team_b, d->>'status', d->>'waiting_for', (d->>'winner')::INTEGER,
-    d->>'decided_by', d->>'review_reason', p_as_of FROM decided
+    d->>'decided_by', d->>'review_reason', inputs_hash, p_as_of FROM decided
   ON CONFLICT (season, season_type, week, team_a, team_b) DO UPDATE SET
     status = EXCLUDED.status, waiting_for = EXCLUDED.waiting_for, winner = EXCLUDED.winner,
     decided_by = EXCLUDED.decided_by, review_reason = EXCLUDED.review_reason, captured_at = EXCLUDED.captured_at,
-    version = CASE WHEN (r.status, r.waiting_for, r.winner, r.decided_by, r.review_reason)
-                        IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.waiting_for, EXCLUDED.winner, EXCLUDED.decided_by, EXCLUDED.review_reason)
+    inputs_hash = EXCLUDED.inputs_hash,
+    -- A changed score or lineup input invalidates an open form even when the winner stays the same.
+    version = CASE WHEN (r.status, r.waiting_for, r.winner, r.decided_by, r.review_reason, r.inputs_hash)
+                        IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.waiting_for, EXCLUDED.winner, EXCLUDED.decided_by,
+                                          EXCLUDED.review_reason, EXCLUDED.inputs_hash)
                    THEN nextval('fantasy_matchup_results_version_seq') ELSE r.version END;
 
   DELETE FROM fantasy_matchup_results r
@@ -262,14 +270,16 @@ BEGIN
       AND GREATEST(m.fantasy_team_id, m.opponent_fantasy_team_id) = r.team_b);
 END $$;
 
--- A fingerprint of everything a member sees for a window (team scores, slot inputs and states, pairs and results).
+-- A fingerprint of everything a member sees for a window: team scores, slot inputs and states, pairs, computed results
+-- and overrides. Capture times are left out so an identical recapture keeps the same token.
 CREATE OR REPLACE FUNCTION fantasy_results_token(p_season INTEGER, p_season_type TEXT, p_week INTEGER)
 RETURNS TEXT LANGUAGE sql STABLE SET search_path = public AS $$
   SELECT md5(
     COALESCE((SELECT jsonb_agg(jsonb_build_array(fantasy_team_id, starter_points, t1_points, t2_points, starters_state,
       t1_state, t2_state, overall_win, slots) ORDER BY fantasy_team_id)::TEXT FROM fantasy_team_window_scores
       WHERE season = p_season AND season_type = p_season_type AND week = p_week), '[]')
-    || COALESCE((SELECT jsonb_agg(jsonb_build_array(team_a, team_b, status, waiting_for, winner, decided_by, review_reason)
+    || COALESCE((SELECT jsonb_agg(jsonb_build_array(team_a, team_b, status, waiting_for, winner, decided_by, review_reason,
+      override_winner, override_by, inputs_changed)
       ORDER BY team_a, team_b)::TEXT FROM fantasy_matchup_results
       WHERE season = p_season AND season_type = p_season_type AND week = p_week), '[]'))
 $$;
@@ -326,9 +336,10 @@ END $$;
 -- The scheduled recorder (pg_cron, every 15 minutes, so one run starts at 6:00 AM ET). For each window that has started,
 -- under the same advisory lock as commissioner saves and locks, with the clock read after the lock is held:
 --   before the freeze time: capture (live);
---   in the 6:00-6:02 AM run: capture, then freeze from that capture (Confirmed 7: everything before 6 AM counts);
---   later than that without a freeze (the 6 AM run was missed, or the window ended before recording began): capture for
---   display and wait for Andrew or Sam to confirm the scores. Data that arrived after 6 AM is never frozen silently.
+--   in the 6:00-6:02 AM run of a window already being recorded: capture, then freeze from that capture. The cutoff is
+--   the moment this run reads the data (Confirmed 7 as amended 2026-12-08: normally seconds after 6:00, at most 2 minutes);
+--   otherwise (the 6 AM run was missed, or the first-ever run of the window comes after its freeze time): capture for
+--   display and wait for Andrew or Sam to confirm the scores.
 -- A failure in one window is logged and does not stop the others.
 CREATE OR REPLACE FUNCTION record_matchup_results(p_as_of TIMESTAMPTZ DEFAULT NULL)
 RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
@@ -360,13 +371,15 @@ BEGIN
         PERFORM fantasy_results_capture(w.season, w.season_type, w.week, now_ts);
         INSERT INTO fantasy_result_windows (season, season_type, week, state, freeze_at, last_captured_at, late, snapshot)
         VALUES (w.season, w.season_type, w.week,
-          CASE WHEN now_ts < freeze_time + INTERVAL '2 minutes' THEN 'live' ELSE 'needs_confirmation' END,
+          CASE WHEN now_ts < freeze_time THEN 'live'
+               WHEN recorded AND now_ts < freeze_time + INTERVAL '2 minutes' THEN 'live'   -- frozen just below
+               ELSE 'needs_confirmation' END,
           freeze_time, now_ts, recorded AND now_ts >= freeze_time + INTERVAL '2 minutes',
           fantasy_results_token(w.season, w.season_type, w.week))
         ON CONFLICT (season, season_type, week) DO UPDATE SET
           state = EXCLUDED.state, freeze_at = EXCLUDED.freeze_at, last_captured_at = EXCLUDED.last_captured_at,
           late = EXCLUDED.late, snapshot = EXCLUDED.snapshot;
-        IF now_ts >= freeze_time AND now_ts < freeze_time + INTERVAL '2 minutes' THEN
+        IF recorded AND now_ts >= freeze_time AND now_ts < freeze_time + INTERVAL '2 minutes' THEN
           PERFORM fantasy_results_freeze(w.season, w.season_type, w.week, now_ts, 'schedule');
           n_frozen := n_frozen + 1;
         ELSIF now_ts >= freeze_time THEN
@@ -435,6 +448,10 @@ BEGIN
     version = nextval('fantasy_matchup_results_version_seq')
   WHERE season = p_season AND season_type = p_season_type AND week = p_week AND team_a = p_team_a AND team_b = p_team_b
   RETURNING version INTO saved_version;
+  -- Keep an unfrozen window's snapshot describing what the page now shows, so a confirmation from a page loaded
+  -- before this override is refused as 'changed'.
+  UPDATE fantasy_result_windows SET snapshot = fantasy_results_token(p_season, p_season_type, p_week)
+  WHERE season = p_season AND season_type = p_season_type AND week = p_week AND state <> 'frozen';
   RETURN jsonb_build_object('ok', true, 'version', saved_version);
 END $$;
 
