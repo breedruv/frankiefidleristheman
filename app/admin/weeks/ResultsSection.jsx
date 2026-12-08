@@ -17,8 +17,11 @@ function WindowFields({ w }) {
 }
 
 function stateLine(w) {
-  if (w.state === "frozen") return `Frozen ${eastern(w.frozen_at)} by ${w.frozen_by === "schedule" ? "the schedule" : w.frozen_by}${w.late ? " (late: every matchup needs review)" : ""}`;
-  if (w.state === "needs_confirmation") return "Ended before recording began: check the scores, then confirm to freeze.";
+  if (w.state === "frozen") return `Frozen ${eastern(w.frozen_at)} by ${w.frozen_by === "schedule" ? "the 6:00 AM run" : w.frozen_by}.`;
+  if (w.state === "needs_confirmation") {
+    const why = w.late ? "The recorder missed the 6:00 AM freeze" : "This window ended before recording began";
+    return `${why}. These scores are from ${eastern(w.last_captured_at)}: check them, then confirm to freeze. Setting a winner does not confirm the window.`;
+  }
   return `Live, last updated ${eastern(w.last_captured_at)}. Freezes ${w.week_info ? freezeLabel(w.week_info.end_date) : "after the window ends"}.`;
 }
 
@@ -54,6 +57,7 @@ export default async function ResultsSection({ message }) {
           {w.state === "needs_confirmation" ? (
             <form action={confirmResultsWindow}>
               <WindowFields w={w} />
+              <input type="hidden" name="snapshot" value={w.snapshot || ""} />
               <button className="solid-pill" type="submit">Confirm and freeze</button>
             </form>
           ) : null}

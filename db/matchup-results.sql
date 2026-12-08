@@ -15,7 +15,8 @@ CREATE TABLE IF NOT EXISTS fantasy_result_windows (
   last_captured_at TIMESTAMPTZ,
   frozen_at TIMESTAMPTZ,
   frozen_by TEXT,                       -- 'schedule' or the member who confirmed
-  late BOOLEAN NOT NULL DEFAULT FALSE,  -- frozen from a capture more than an hour before the freeze time
+  late BOOLEAN NOT NULL DEFAULT FALSE,  -- the recorder missed the 6 AM run, so a member must confirm the scores
+  snapshot TEXT,                        -- fantasy_results_token of the stored rows; a confirmation must name it
   PRIMARY KEY (season, season_type, week)
 );
 
@@ -38,6 +39,9 @@ CREATE TABLE IF NOT EXISTS fantasy_team_window_scores (
 );
 
 -- One row per matchup, lower team id first. The recorder writes only the computed columns; overrides are members' alone.
+-- version comes from a sequence: it changes whenever the computed result, review state, change flag or override changes,
+-- and a deleted and re-created pair never gets an old number back, so a stale override form is always refused.
+CREATE SEQUENCE IF NOT EXISTS fantasy_matchup_results_version_seq;
 CREATE TABLE IF NOT EXISTS fantasy_matchup_results (
   season INTEGER NOT NULL,
   season_type TEXT NOT NULL,
@@ -53,7 +57,7 @@ CREATE TABLE IF NOT EXISTS fantasy_matchup_results (
   override_by TEXT,
   override_at TIMESTAMPTZ,
   inputs_changed BOOLEAN NOT NULL DEFAULT FALSE,
-  version INTEGER NOT NULL DEFAULT 1,
+  version BIGINT NOT NULL DEFAULT nextval('fantasy_matchup_results_version_seq'),
   captured_at TIMESTAMPTZ NOT NULL,
   PRIMARY KEY (season, season_type, week, team_a, team_b),
   CHECK (team_a < team_b),
@@ -83,11 +87,13 @@ $$;
 
 -- Every configured team's seven slots with the game that counts, its points and a state:
 --   final    the slot is finished (including a specified postponed or cancelled game, and a DNP with no game left)
---   waiting  the counting game is not final, or the window has not ended for a player with no game yet
+--   waiting  the counting game is not final (or its final box score is not in yet), or the window has not ended
+--            for a player with no game or only postponed/cancelled games and no specified game
 --   no_game  no eligible game in an ended window: 0 points, finished
 --   stale    the specified game is no longer in the window for the player's college: needs review
---   missing  no lineup or empty slot, or a final game with no box score for the player's team: needs review
--- The game for a blank slot is fantasy_default_game, the same choice the scoreboard makes.
+--   missing  no lineup or empty slot, or (after the window ends) a final game with no box score: needs review
+-- The game for a blank slot is fantasy_default_game, the same choice the scoreboard makes. Only player_games (the final
+-- box score) proves a game finished; live_player_games supplies provisional points while a game is unfinished.
 CREATE OR REPLACE FUNCTION fantasy_slot_states(
   p_season INTEGER, p_season_type TEXT, p_week INTEGER, p_as_of TIMESTAMPTZ DEFAULT clock_timestamp()
 ) RETURNS TABLE (
@@ -114,8 +120,7 @@ CREATE OR REPLACE FUNCTION fantasy_slot_states(
     SELECT s.fantasy_team_id, s.slot, g.game_id,
       COALESCE(g.status, '') ILIKE 'final%' AS is_final,
       COALESCE(g.status, '') ILIKE '%cancel%' OR COALESCE(g.status, '') ILIKE '%postpone%' AS is_off,
-      EXISTS (SELECT 1 FROM player_games x WHERE x.game_id = g.game_id AND x.team_id = p.team_id)
-        OR EXISTS (SELECT 1 FROM live_player_games x WHERE x.game_id = g.game_id AND x.team_id = p.team_id) AS has_box
+      EXISTS (SELECT 1 FROM player_games x WHERE x.game_id = g.game_id AND x.team_id = p.team_id) AS has_box
     FROM slots s
     JOIN players p ON p.player_id = s.player_id
     CROSS JOIN w
@@ -130,25 +135,30 @@ CREATE OR REPLACE FUNCTION fantasy_slot_states(
   )
   SELECT pk.fantasy_team_id, pk.slot, pk.part, pk.player_id, pk.saved_game_id,
     CASE WHEN pk.saved_game_id IS NOT NULL AND c.game_id IS NULL THEN NULL ELSE pk.used_game END,
-    CASE WHEN pk.saved_game_id IS NOT NULL AND c.game_id IS NULL THEN 0 ELSE COALESCE(pg.pts, lpg.pts, 0) END::INTEGER,
+    CASE WHEN pk.saved_game_id IS NOT NULL AND c.game_id IS NULL THEN 0
+         WHEN c.is_final AND c.has_box THEN COALESCE(pg.pts, 0)
+         ELSE COALESCE(pg.pts, lpg.pts, 0) END::INTEGER,
     CASE
       WHEN pk.player_id IS NULL THEN 'missing'
       WHEN pk.saved_game_id IS NOT NULL AND c.game_id IS NULL THEN 'stale'
       WHEN pk.used_game IS NULL THEN CASE WHEN pk.ended THEN 'no_game' ELSE 'waiting' END
       WHEN c.is_off THEN CASE
-        -- A blank slot lands on an off game only when nothing else is left; any final game still needs its box score.
-        WHEN pk.saved_game_id IS NULL AND EXISTS (SELECT 1 FROM cand o WHERE o.fantasy_team_id = pk.fantasy_team_id
+        WHEN pk.saved_game_id IS NOT NULL THEN 'final'
+        -- A blank slot lands on an off game only when nothing else is left: wait for the window to end (a game may be
+        -- rescheduled into it), then any final game still needs its box score.
+        WHEN NOT pk.ended THEN 'waiting'
+        WHEN EXISTS (SELECT 1 FROM cand o WHERE o.fantasy_team_id = pk.fantasy_team_id
           AND o.slot = pk.slot AND o.is_final AND NOT o.has_box) THEN 'missing'
         ELSE 'final' END
       WHEN NOT c.is_final THEN 'waiting'
-      WHEN NOT c.has_box THEN 'missing'
+      WHEN NOT c.has_box THEN CASE WHEN pk.ended THEN 'missing' ELSE 'waiting' END
       WHEN pk.saved_game_id IS NOT NULL THEN 'final'
       WHEN COALESCE(pg.minutes, lpg.minutes, 0) > 0
         OR COALESCE(pg.pts, lpg.pts, 0) + COALESCE(pg.fga, lpg.fga, 0) + COALESCE(pg.fta, lpg.fta, 0)
          + COALESCE(pg.reb, lpg.reb, 0) + COALESCE(pg.ast, lpg.ast, 0) + COALESCE(pg.pf, lpg.pf, 0) > 0 THEN 'final'
       -- A DNP default game is chosen only when no unfinished game remains; every final game needs its box score.
       WHEN EXISTS (SELECT 1 FROM cand o WHERE o.fantasy_team_id = pk.fantasy_team_id AND o.slot = pk.slot
-        AND o.is_final AND NOT o.has_box) THEN 'missing'
+        AND o.is_final AND NOT o.has_box) THEN CASE WHEN pk.ended THEN 'missing' ELSE 'waiting' END
       ELSE 'final'
     END
   FROM picked pk
@@ -235,12 +245,15 @@ BEGIN
     SELECT pairs.*, fantasy_decide_matchup(a.doc, b.doc) AS d
     FROM pairs JOIN side a ON a.fantasy_team_id = pairs.team_a JOIN side b ON b.fantasy_team_id = pairs.team_b
   )
-  INSERT INTO fantasy_matchup_results (season, season_type, week, team_a, team_b, status, waiting_for, winner, decided_by, review_reason, captured_at)
+  INSERT INTO fantasy_matchup_results AS r (season, season_type, week, team_a, team_b, status, waiting_for, winner, decided_by, review_reason, captured_at)
   SELECT p_season, p_season_type, p_week, team_a, team_b, d->>'status', d->>'waiting_for', (d->>'winner')::INTEGER,
     d->>'decided_by', d->>'review_reason', p_as_of FROM decided
   ON CONFLICT (season, season_type, week, team_a, team_b) DO UPDATE SET
     status = EXCLUDED.status, waiting_for = EXCLUDED.waiting_for, winner = EXCLUDED.winner,
-    decided_by = EXCLUDED.decided_by, review_reason = EXCLUDED.review_reason, captured_at = EXCLUDED.captured_at;
+    decided_by = EXCLUDED.decided_by, review_reason = EXCLUDED.review_reason, captured_at = EXCLUDED.captured_at,
+    version = CASE WHEN (r.status, r.waiting_for, r.winner, r.decided_by, r.review_reason)
+                        IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.waiting_for, EXCLUDED.winner, EXCLUDED.decided_by, EXCLUDED.review_reason)
+                   THEN nextval('fantasy_matchup_results_version_seq') ELSE r.version END;
 
   DELETE FROM fantasy_matchup_results r
   WHERE r.season = p_season AND r.season_type = p_season_type AND r.week = p_week
@@ -249,17 +262,30 @@ BEGIN
       AND GREATEST(m.fantasy_team_id, m.opponent_fantasy_team_id) = r.team_b);
 END $$;
 
--- Freezes a window from its stored capture. Anything unfinished becomes review; a late freeze sends every matchup to review.
+-- A fingerprint of everything a member sees for a window (team scores, slot inputs and states, pairs and results).
+CREATE OR REPLACE FUNCTION fantasy_results_token(p_season INTEGER, p_season_type TEXT, p_week INTEGER)
+RETURNS TEXT LANGUAGE sql STABLE SET search_path = public AS $$
+  SELECT md5(
+    COALESCE((SELECT jsonb_agg(jsonb_build_array(fantasy_team_id, starter_points, t1_points, t2_points, starters_state,
+      t1_state, t2_state, overall_win, slots) ORDER BY fantasy_team_id)::TEXT FROM fantasy_team_window_scores
+      WHERE season = p_season AND season_type = p_season_type AND week = p_week), '[]')
+    || COALESCE((SELECT jsonb_agg(jsonb_build_array(team_a, team_b, status, waiting_for, winner, decided_by, review_reason)
+      ORDER BY team_a, team_b)::TEXT FROM fantasy_matchup_results
+      WHERE season = p_season AND season_type = p_season_type AND week = p_week), '[]'))
+$$;
+
+-- Freezes a window from the capture just taken. Anything unfinished becomes review.
+DROP FUNCTION IF EXISTS fantasy_results_freeze(INTEGER, TEXT, INTEGER, TIMESTAMPTZ, TEXT, BOOLEAN);
 CREATE OR REPLACE FUNCTION fantasy_results_freeze(p_season INTEGER, p_season_type TEXT, p_week INTEGER,
-  p_as_of TIMESTAMPTZ, p_by TEXT, p_late BOOLEAN)
+  p_as_of TIMESTAMPTZ, p_by TEXT)
 RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 BEGIN
   UPDATE fantasy_matchup_results SET
-    status = 'review',
-    review_reason = CASE WHEN p_late THEN 'Recorder missed the freeze time' ELSE 'Unfinished at the freeze' END,
-    waiting_for = NULL, winner = NULL, decided_by = NULL
-  WHERE season = p_season AND season_type = p_season_type AND week = p_week AND (p_late OR status = 'waiting');
-  UPDATE fantasy_result_windows SET state = 'frozen', frozen_at = p_as_of, frozen_by = p_by, late = p_late
+    status = 'review', review_reason = 'Unfinished at the freeze',
+    waiting_for = NULL, winner = NULL, decided_by = NULL, version = nextval('fantasy_matchup_results_version_seq')
+  WHERE season = p_season AND season_type = p_season_type AND week = p_week AND status = 'waiting';
+  UPDATE fantasy_result_windows SET state = 'frozen', frozen_at = p_as_of, frozen_by = p_by,
+    snapshot = fantasy_results_token(p_season, p_season_type, p_week)
   WHERE season = p_season AND season_type = p_season_type AND week = p_week;
 END $$;
 
@@ -268,7 +294,7 @@ END $$;
 CREATE OR REPLACE FUNCTION fantasy_results_flag_changes(p_season INTEGER, p_season_type TEXT, p_week INTEGER, p_as_of TIMESTAMPTZ)
 RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 BEGIN
-  UPDATE fantasy_matchup_results r SET inputs_changed = TRUE
+  UPDATE fantasy_matchup_results r SET inputs_changed = TRUE, version = nextval('fantasy_matchup_results_version_seq')
   WHERE r.season = p_season AND r.season_type = p_season_type AND r.week = p_week AND NOT r.inputs_changed
     AND (
       NOT EXISTS (SELECT 1 FROM fantasy_matchups m WHERE m.season = p_season AND m.season_type = p_season_type
@@ -297,85 +323,103 @@ BEGIN
   ON CONFLICT DO NOTHING;
 END $$;
 
--- The scheduled recorder (pg_cron, every 15 minutes). For each window that has started, under the same advisory lock
--- as commissioner saves and locks: capture it before its freeze time; at or after it, freeze from the last capture.
--- A window never captured before its freeze time (it ended before this was deployed) waits for a member to confirm it.
+-- The scheduled recorder (pg_cron, every 15 minutes, so one run starts at 6:00 AM ET). For each window that has started,
+-- under the same advisory lock as commissioner saves and locks, with the clock read after the lock is held:
+--   before the freeze time: capture (live);
+--   in the 6:00-6:02 AM run: capture, then freeze from that capture (Confirmed 7: everything before 6 AM counts);
+--   later than that without a freeze (the 6 AM run was missed, or the window ended before recording began): capture for
+--   display and wait for Andrew or Sam to confirm the scores. Data that arrived after 6 AM is never frozen silently.
 -- A failure in one window is logged and does not stop the others.
 CREATE OR REPLACE FUNCTION record_matchup_results(p_as_of TIMESTAMPTZ DEFAULT NULL)
 RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
-  as_of TIMESTAMPTZ := COALESCE(p_as_of, clock_timestamp());
   w RECORD;
   st RECORD;
+  now_ts TIMESTAMPTZ;
   freeze_time TIMESTAMPTZ;
+  recorded BOOLEAN;
   n_captured INTEGER := 0;
   n_frozen INTEGER := 0;
   n_confirm INTEGER := 0;
   errs JSONB := '[]';
 BEGIN
   FOR w IN SELECT season, season_type, week, end_date FROM fantasy_weeks
-           WHERE start_date <= (as_of AT TIME ZONE 'America/New_York')::DATE
+           WHERE start_date <= (COALESCE(p_as_of, clock_timestamp()) AT TIME ZONE 'America/New_York')::DATE
            ORDER BY season, season_type, week LOOP
     BEGIN
       PERFORM pg_advisory_xact_lock(hashtext('window:' || w.season || ':' || w.season_type || ':' || w.week));
+      now_ts := COALESCE(p_as_of, clock_timestamp());
       freeze_time := fantasy_window_freeze_at(w.end_date);
       SELECT * INTO st FROM fantasy_result_windows WHERE season = w.season AND season_type = w.season_type AND week = w.week;
-      IF FOUND AND st.state = 'frozen' THEN
-        PERFORM fantasy_results_flag_changes(w.season, w.season_type, w.week, as_of);
-      ELSIF FOUND AND st.state = 'needs_confirmation' THEN
-        NULL;  -- kept as captured for the member to confirm or override
-      ELSIF as_of < freeze_time THEN
-        PERFORM fantasy_results_capture(w.season, w.season_type, w.week, as_of);
-        INSERT INTO fantasy_result_windows (season, season_type, week, state, freeze_at, last_captured_at)
-        VALUES (w.season, w.season_type, w.week, 'live', freeze_time, as_of)
-        ON CONFLICT (season, season_type, week) DO UPDATE SET last_captured_at = EXCLUDED.last_captured_at, freeze_at = EXCLUDED.freeze_at;
-        n_captured := n_captured + 1;
-      ELSIF NOT FOUND OR st.last_captured_at IS NULL THEN
-        PERFORM fantasy_results_capture(w.season, w.season_type, w.week, as_of);
-        INSERT INTO fantasy_result_windows (season, season_type, week, state, freeze_at, last_captured_at)
-        VALUES (w.season, w.season_type, w.week, 'needs_confirmation', freeze_time, NULL)
-        ON CONFLICT (season, season_type, week) DO UPDATE SET state = 'needs_confirmation';
-        n_confirm := n_confirm + 1;
+      recorded := FOUND;  -- false for a window that ended before recording began
+      IF recorded AND st.state = 'frozen' THEN
+        PERFORM fantasy_results_flag_changes(w.season, w.season_type, w.week, now_ts);
+      ELSIF recorded AND st.state = 'needs_confirmation' THEN
+        NULL;  -- kept as captured; the member's confirmation recaptures and checks the snapshot
       ELSE
-        PERFORM fantasy_results_freeze(w.season, w.season_type, w.week, as_of, 'schedule',
-          st.last_captured_at < freeze_time - INTERVAL '1 hour');
-        n_frozen := n_frozen + 1;
+        PERFORM fantasy_results_capture(w.season, w.season_type, w.week, now_ts);
+        INSERT INTO fantasy_result_windows (season, season_type, week, state, freeze_at, last_captured_at, late, snapshot)
+        VALUES (w.season, w.season_type, w.week,
+          CASE WHEN now_ts < freeze_time + INTERVAL '2 minutes' THEN 'live' ELSE 'needs_confirmation' END,
+          freeze_time, now_ts, recorded AND now_ts >= freeze_time + INTERVAL '2 minutes',
+          fantasy_results_token(w.season, w.season_type, w.week))
+        ON CONFLICT (season, season_type, week) DO UPDATE SET
+          state = EXCLUDED.state, freeze_at = EXCLUDED.freeze_at, last_captured_at = EXCLUDED.last_captured_at,
+          late = EXCLUDED.late, snapshot = EXCLUDED.snapshot;
+        IF now_ts >= freeze_time AND now_ts < freeze_time + INTERVAL '2 minutes' THEN
+          PERFORM fantasy_results_freeze(w.season, w.season_type, w.week, now_ts, 'schedule');
+          n_frozen := n_frozen + 1;
+        ELSIF now_ts >= freeze_time THEN
+          n_confirm := n_confirm + 1;
+        ELSE
+          n_captured := n_captured + 1;
+        END IF;
       END IF;
     EXCEPTION WHEN OTHERS THEN
       errs := errs || jsonb_build_array(jsonb_build_object('window', w.season || ':' || w.season_type || ':' || w.week, 'error', SQLERRM));
     END;
   END LOOP;
   INSERT INTO fantasy_results_runs (ran_at, captured, frozen, needs_confirmation, errors)
-  VALUES (as_of, n_captured, n_frozen, n_confirm, errs);
+  VALUES (COALESCE(p_as_of, clock_timestamp()), n_captured, n_frozen, n_confirm, errs);
   RETURN jsonb_build_object('captured', n_captured, 'frozen', n_frozen, 'needs_confirmation', n_confirm, 'errors', errs);
 END $$;
 
--- Member confirmation of a window that ended before recording began: recapture from today's data, then freeze.
-CREATE OR REPLACE FUNCTION results_confirm_window(p_season INTEGER, p_season_type TEXT, p_week INTEGER, p_by TEXT)
+-- Member confirmation of a window waiting for one: recapture from current data, and freeze only if the result is
+-- exactly what the member was shown (p_snapshot, from fantasy_result_windows.snapshot). If anything changed, the
+-- fresh capture is kept for display and 'changed' is returned, so the member reviews the new numbers first.
+DROP FUNCTION IF EXISTS results_confirm_window(INTEGER, TEXT, INTEGER, TEXT);
+CREATE OR REPLACE FUNCTION results_confirm_window(p_season INTEGER, p_season_type TEXT, p_week INTEGER, p_by TEXT, p_snapshot TEXT)
 RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
-  as_of TIMESTAMPTZ := clock_timestamp();
+  as_of TIMESTAMPTZ;
+  token TEXT;
 BEGIN
   PERFORM pg_advisory_xact_lock(hashtext('window:' || p_season || ':' || p_season_type || ':' || p_week));
+  as_of := clock_timestamp();
   IF NOT EXISTS (SELECT 1 FROM fantasy_result_windows WHERE season = p_season AND season_type = p_season_type
                  AND week = p_week AND state = 'needs_confirmation') THEN
     RETURN jsonb_build_object('ok', false, 'error', 'not_pending');
   END IF;
   PERFORM fantasy_results_capture(p_season, p_season_type, p_week, as_of);
-  UPDATE fantasy_result_windows SET last_captured_at = as_of
+  token := fantasy_results_token(p_season, p_season_type, p_week);
+  UPDATE fantasy_result_windows SET last_captured_at = as_of, snapshot = token
   WHERE season = p_season AND season_type = p_season_type AND week = p_week;
-  PERFORM fantasy_results_freeze(p_season, p_season_type, p_week, as_of, p_by, FALSE);
+  IF token IS DISTINCT FROM p_snapshot THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'changed');
+  END IF;
+  PERFORM fantasy_results_freeze(p_season, p_season_type, p_week, as_of, p_by);
   RETURN jsonb_build_object('ok', true);
 END $$;
 
 -- Member override (p_winner set) or reopen (p_winner NULL: clear the override). p_version is the row version the
 -- member saw; a change since then is a conflict. The computed result and the scores are never touched.
+DROP FUNCTION IF EXISTS results_set_override(INTEGER, TEXT, INTEGER, INTEGER, INTEGER, INTEGER, TEXT, INTEGER);
 CREATE OR REPLACE FUNCTION results_set_override(p_season INTEGER, p_season_type TEXT, p_week INTEGER,
-  p_team_a INTEGER, p_team_b INTEGER, p_winner INTEGER, p_by TEXT, p_version INTEGER)
+  p_team_a INTEGER, p_team_b INTEGER, p_winner INTEGER, p_by TEXT, p_version BIGINT)
 RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
-  current_version INTEGER;
-  saved_version INTEGER;
+  current_version BIGINT;
+  saved_version BIGINT;
 BEGIN
   PERFORM pg_advisory_xact_lock(hashtext('window:' || p_season || ':' || p_season_type || ':' || p_week));
   SELECT version INTO current_version FROM fantasy_matchup_results
@@ -388,7 +432,7 @@ BEGIN
     override_winner = p_winner,
     override_by = CASE WHEN p_winner IS NULL THEN NULL ELSE p_by END,
     override_at = CASE WHEN p_winner IS NULL THEN NULL ELSE clock_timestamp() END,
-    version = version + 1
+    version = nextval('fantasy_matchup_results_version_seq')
   WHERE season = p_season AND season_type = p_season_type AND week = p_week AND team_a = p_team_a AND team_b = p_team_b
   RETURNING version INTO saved_version;
   RETURN jsonb_build_object('ok', true, 'version', saved_version);
@@ -396,17 +440,22 @@ END $$;
 
 REVOKE ALL ON FUNCTION fantasy_slot_states(INTEGER, TEXT, INTEGER, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION fantasy_results_capture(INTEGER, TEXT, INTEGER, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION fantasy_results_freeze(INTEGER, TEXT, INTEGER, TIMESTAMPTZ, TEXT, BOOLEAN) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION fantasy_results_token(INTEGER, TEXT, INTEGER) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION fantasy_results_freeze(INTEGER, TEXT, INTEGER, TIMESTAMPTZ, TEXT) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION fantasy_results_flag_changes(INTEGER, TEXT, INTEGER, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION record_matchup_results(TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION results_confirm_window(INTEGER, TEXT, INTEGER, TEXT) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION results_set_override(INTEGER, TEXT, INTEGER, INTEGER, INTEGER, INTEGER, TEXT, INTEGER) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION results_confirm_window(INTEGER, TEXT, INTEGER, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION results_set_override(INTEGER, TEXT, INTEGER, INTEGER, INTEGER, INTEGER, TEXT, BIGINT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION fantasy_slot_states(INTEGER, TEXT, INTEGER, TIMESTAMPTZ) TO service_role;
 GRANT EXECUTE ON FUNCTION record_matchup_results(TIMESTAMPTZ) TO service_role;
-GRANT EXECUTE ON FUNCTION results_confirm_window(INTEGER, TEXT, INTEGER, TEXT) TO service_role;
-GRANT EXECUTE ON FUNCTION results_set_override(INTEGER, TEXT, INTEGER, INTEGER, INTEGER, INTEGER, TEXT, INTEGER) TO service_role;
+GRANT EXECUTE ON FUNCTION results_confirm_window(INTEGER, TEXT, INTEGER, TEXT, TEXT) TO service_role;
+GRANT EXECUTE ON FUNCTION results_set_override(INTEGER, TEXT, INTEGER, INTEGER, INTEGER, INTEGER, TEXT, BIGINT) TO service_role;
 
--- After the app is deployed and past windows are reviewed, record every 15 minutes:
--- 1. Supabase dashboard > Database > Extensions: enable pg_cron.
--- 2. SELECT cron.schedule('matchup-results', '*/15 * * * *', 'SELECT public.record_matchup_results()');
--- Remove later: SELECT cron.unschedule('matchup-results');   (frozen results stay)
+-- First deployment, in this order:
+-- 1. Run this file. 2. Deploy the app.
+-- 3. Run the recorder once by hand: SELECT public.record_matchup_results();  and check its "errors" (also in
+--    fantasy_results_runs). Windows that ended earlier (Round 1) now show in Admin > Weeks as "Needs confirmation".
+-- 4. Andrew or Sam reviews each and clicks "Confirm and freeze" (an override alone does not confirm a window).
+-- 5. Enable pg_cron (Supabase dashboard > Database > Extensions), then schedule it; */15 includes the 6:00 AM run:
+--    SELECT cron.schedule('matchup-results', '*/15 * * * *', 'SELECT public.record_matchup_results()');
+--    Remove later: SELECT cron.unschedule('matchup-results');   (frozen results stay)

@@ -48,7 +48,7 @@ function actionsFixture(member) {
   return { actions, calls };
 }
 const form = (values) => ({ get: (k) => (k in values ? String(values[k]) : null) });
-const override = { season: 2026, season_type: 'christmas', week: 1, team_a: 1, team_b: 2, version: 1, winner: 2 };
+const override = { season: 2026, season_type: 'christmas', week: 1, team_a: 1, team_b: 2, version: 1, winner: 2, snapshot: '0123456789abcdef0123456789abcdef' };
 
 test('override, reopen and confirm refuse anyone but a signed-in member before any RPC (a PIN session is not a member)', async () => {
   const { actions, calls } = actionsFixture(null);
@@ -68,4 +68,12 @@ test('a member override sends the member name and the loaded version; reopen sen
     await assert.rejects(() => actions.setResultOverride(form({ ...override, ...bad })), /Invalid request/);
   }
   assert.equal(calls.length, 2);
+});
+
+test('confirm sends the snapshot the member was shown and refuses a malformed one', async () => {
+  const { actions, calls } = actionsFixture('Andrew');
+  await assert.rejects(() => actions.confirmResultsWindow(form(override)), /confirmed and frozen/);
+  assert.deepEqual(calls[0], { name: 'results_confirm_window', args: { p_season: 2026, p_season_type: 'christmas', p_week: 1, p_by: 'Andrew', p_snapshot: override.snapshot } });
+  await assert.rejects(() => actions.confirmResultsWindow(form({ ...override, snapshot: 'x' })), /Invalid request/);
+  assert.equal(calls.length, 1);
 });

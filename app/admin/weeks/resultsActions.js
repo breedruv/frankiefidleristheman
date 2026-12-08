@@ -27,7 +27,8 @@ const MESSAGES = {
   conflict: "Someone changed that result since you opened the page. Reload and try again.",
   unknown: "That matchup no longer exists.",
   invalid: "The winner must be one of the two teams.",
-  not_pending: "That window is not waiting for confirmation."
+  not_pending: "That window is not waiting for confirmation.",
+  changed: "The scores changed since you loaded the page. Review the updated numbers below, then confirm again."
 };
 
 /** Andrew or Sam only (never the commissioner PIN): set a winner, or clear an override when no winner is sent. */
@@ -57,9 +58,10 @@ export async function confirmResultsWindow(formData) {
   if (!member) redirect("/login");
   if (!hasSupabase) return done("Results storage is not configured.");
   const window = windowFrom(formData);
-  if (!window) return done("Invalid request.");
+  const snapshot = String(formData.get("snapshot") || "");
+  if (!window || !/^[0-9a-f]{32}$/.test(snapshot)) return done("Invalid request.");
   const { data, error } = await supabase.rpc("results_confirm_window", {
-    p_season: window.season, p_season_type: window.seasonType, p_week: window.week, p_by: member
+    p_season: window.season, p_season_type: window.seasonType, p_week: window.week, p_by: member, p_snapshot: snapshot
   });
   if (error || !data) return done("Could not confirm. Nothing was changed.");
   if (!data.ok) return done(MESSAGES[data.error] || "Could not confirm. Nothing was changed.");
