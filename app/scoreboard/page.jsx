@@ -6,9 +6,11 @@ import {
 } from "../../lib/queries";
 import AutoSubmitSelect from "../components/AutoSubmitSelect";
 import LiveRefresh from "../components/LiveRefresh";
+import TodayHighlight from "../components/TodayHighlight";
 import { sampleScoreboard } from "../../lib/sampleScoreboard.mjs";
 import { formatSlot, liveGameCount, starterSummary } from "../../lib/scoreboardFocus.mjs";
 import { chooseCurrentMatchup } from "../../lib/currentMatchup.mjs";
+import { easternGameDay } from "../../lib/liveScoring.mjs";
 import { DRAFT_SEASON } from "../../lib/draftRules.mjs";
 import styles from "./Scoreboard.module.css";
 
@@ -66,6 +68,8 @@ export default async function ScoreboardPage({ searchParams }) {
     ])
   ));
   const openGame = Number(params?.game);
+  // The ET game day runs until 4am, so a late game stays "today" past midnight. The sample is fixed on Nov. 22.
+  const today = isSample ? "2026-11-22" : easternGameDay(new Date()).iso;
   const liveGames = liveGameCount([...lineups.values()]);
 
   const roundOptions = weeks.map((week) => ({
@@ -75,7 +79,7 @@ export default async function ScoreboardPage({ searchParams }) {
   }));
 
   const renderPlayer = (row, slot, side) => (
-    <div className={`${styles.player} ${side}`}>
+    <div className={`${styles.player} ${side} ${slot.today && slot.state === "upcoming" ? styles.today : ""}`}>
       <strong>{playerName(row)}</strong>
       <b>{slot.points}</b>
       <span className={styles.matchupLine}>{slot.matchup}</span>
@@ -90,16 +94,22 @@ export default async function ScoreboardPage({ searchParams }) {
           <h2>Scoreboard</h2>
           <LiveRefresh liveCount={liveGames} />
         </div>
-        {selectedWeek && (
-          <AutoSubmitSelect
-            key={`${seasonType}:${weekNumber}`}
-            name="round"
-            options={roundOptions}
-            defaultValue={`${seasonType}:${weekNumber}`}
-            hiddenInputs={{ season, sample: isSample ? "scoreboard" : null }}
-            className={styles.picker}
-          />
-        )}
+        <TodayHighlight
+          className={styles.highlight}
+          onClassName={styles.highlightOn}
+          toolbarClassName={styles.toolbar}
+          buttonClassName={styles.todayButton}
+          toolbar={selectedWeek && (
+            <AutoSubmitSelect
+              key={`${seasonType}:${weekNumber}`}
+              name="round"
+              options={roundOptions}
+              defaultValue={`${seasonType}:${weekNumber}`}
+              hiddenInputs={{ season, sample: isSample ? "scoreboard" : null }}
+              className={styles.picker}
+            />
+          )}
+        >
         {cards.length === 0 && <p className={`card ${styles.notice}`}>No matchups for this round yet.</p>}
         {cards.map(([left, right], index) => {
           const sides = [left, right].map((teamId) => {
@@ -132,7 +142,7 @@ export default async function ScoreboardPage({ searchParams }) {
               <ul className={styles.rows}>
                 {SLOTS.flatMap((slotName) => {
                   const rows = [a.bySlot.get(slotName), b.bySlot.get(slotName)];
-                  const [slotA, slotB] = rows.map((row) => formatSlot(row));
+                  const [slotA, slotB] = rows.map((row) => formatSlot(row, today));
                   return [
                     slotName === "T1" && <li className={styles.divider} key="divider">Tiebreakers</li>,
                     <li className={styles.row} key={slotName}>
@@ -146,6 +156,7 @@ export default async function ScoreboardPage({ searchParams }) {
             </details>
           );
         })}
+        </TodayHighlight>
       </section>
     </div>
   );

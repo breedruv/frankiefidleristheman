@@ -17,12 +17,12 @@ test("reads ESPN status text, including live clocks", () => {
 });
 
 test("an upcoming slot shows the opponent and Eastern tip time", () => {
-  assert.deepEqual(formatSlot(row), { state: "upcoming", matchup: "TEX vs LOU", status: "Tue 12/1 9PM", points: "—" });
+  assert.deepEqual(formatSlot(row), { state: "upcoming", matchup: "TEX vs LOU", status: "Tue 12/1 9PM", points: "—", today: false });
 });
 
 test("a live away game shows the clock and points", () => {
   assert.deepEqual(formatSlot({ ...row, is_home: false, status: "2:52 - 2nd", points: 7, played: true }),
-    { state: "live", matchup: "TEX @ LOU", status: "Live · 2:52 - 2nd", points: "7" });
+    { state: "live", matchup: "TEX @ LOU", status: "Live · 2:52 - 2nd", points: "7", today: false });
 });
 
 test("a final box score without playing time is marked DNP; missing stats are not", () => {
@@ -82,4 +82,12 @@ test("the live count is distinct games among lineup players only", () => {
   const b = [slotRow("G1", "5:00 - 1st", { team_abbr: "LOU", opponent_abbr: "TEX" }), slotRow("G2", "1:00 - 2nd", { team_abbr: "UK", opponent_abbr: "IU" })];
   assert.equal(liveGameCount([a, b]), 2);
   assert.equal(liveGameCount([]), 0);
+});
+
+test("a slot is marked today only when its counting game is on that Eastern day", () => {
+  assert.equal(formatSlot(row, "2026-12-01").today, true);
+  assert.equal(formatSlot(row, "2026-12-02").today, false);
+  assert.equal(formatSlot(row).today, false);
+  assert.equal(formatSlot({ ...row, opponent_abbr: null }, "2026-12-01").today, false);
+  assert.equal(formatSlot({ ...row, player_id: null }, "2026-12-01").today, false);
 });
