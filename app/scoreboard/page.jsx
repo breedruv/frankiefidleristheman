@@ -79,7 +79,7 @@ export default async function ScoreboardPage({ searchParams }) {
   }));
 
   const renderPlayer = (row, slot, side) => (
-    <div className={`${styles.player} ${side} ${slot.today ? styles.today : ""}`}>
+    <div className={`${styles.player} ${side} ${slot.today && slot.state === "upcoming" ? styles.today : ""}`}>
       <strong>{playerName(row)}</strong>
       <b>{slot.points}</b>
       <span className={styles.matchupLine}>{slot.matchup}</span>
