@@ -1,0 +1,27 @@
+.page { gap: 1rem; min-width: 0; }
+
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; }
+.tabs { display: flex; flex-wrap: wrap; gap: .4rem; }
+.tabs button { padding: .45rem .9rem; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--ink); cursor: pointer; }
+.tabs button[aria-pressed="true"] { background: var(--accent-2); border-color: var(--accent-2); color: var(--bg); font-weight: 700; }
+.filter { display: flex; align-items: center; gap: .5rem; font-size: .85rem; color: var(--muted); }
+.filter select { padding: .4rem .6rem; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--ink); }
+.note { margin: 0; font-size: .85rem; color: var(--muted); }
+
+.scroller { max-height: 75vh; overflow: auto; border: 1px solid var(--border); border-radius: 14px; background: #122533; }
+.table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .85rem; font-variant-numeric: tabular-nums; color: #d8e6e3; }
+.table th, .table td { padding: .4rem .55rem; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+.table thead th { position: sticky; top: 0; z-index: 2; padding: 0; background: #1b3748; color: #9cc4c3; }
+.table thead button { width: 100%; min-height: 2.2rem; padding: .4rem .55rem; border: 0; background: none; color: inherit; font-weight: 700; text-align: inherit; cursor: pointer; }
+.table thead th[aria-sort="ascending"] button::after { content: " ▲" / ""; font-size: .6rem; }
+.table thead th[aria-sort="descending"] button::after { content: " ▼" / ""; font-size: .6rem; }
+
+/* Player names stay in view while the numbers scroll sideways. */
+.table tbody th { position: sticky; left: 0; z-index: 1; background: #122533; text-align: left; font-weight: 600; }
+.table thead th:nth-child(2) { left: 0; z-index: 3; text-align: left; }
+.table tbody th a:hover { text-decoration: underline; }
+.us td, .table tbody .us th { background-color: #4a3d1f; }
+
+.up, .down { margin-left: .35rem; font-size: .7rem; font-weight: 700; }
+.up { color: #6fe3a5; }
+.down { color: #ff9b8a; }

@@ -57,3 +57,6 @@ Deploy (also at the end of the SQL file): run `db/matchup-results.sql`; deploy t
 ## Database tests
 `npm run test:db` runs every test plus the database suites (`tests/commissioner-storage.test.mjs`, `tests/matchup-results-storage.test.mjs`) against a disposable local PostgreSQL 17: portable binaries in the ffi-postgres folder under %LOCALAPPDATA% (no Windows service), data in its `data` folder, listening on 127.0.0.1:54329, superuser password in `%USERPROFILE%\.ffi-test-pg`. The script starts the server if it is stopped. Each suite works in its own throwaway schema. Plain `npm test` skips these suites.
 
+## Trade tracker
+
+`/trade-tracker` (members only) ranks all drafted players, or one position, by the average of three ranks: last-3 average, season PPG and PPG without the best and worst game. 0-minute games count as zeros unless switched off. Replaces the rankings in the AS trade tracker workbook; plan, formulas and remaining slices in `tasks/trade-tracker.md`.
