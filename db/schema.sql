@@ -730,6 +730,23 @@ LANGUAGE sql STABLE AS $$
   LIMIT 1;
 $$;
 
+-- League rule: a saved "game 1" is not a specific pick, so a DNP there still rolls to the player's next game.
+-- Returns NULL for no saved game or the player's first scheduled game of the window, else the saved game.
+CREATE OR REPLACE FUNCTION fantasy_pinned_game(player_param INTEGER, game_param INTEGER, start_param DATE, end_param DATE)
+RETURNS INTEGER
+LANGUAGE sql STABLE AS $$
+  SELECT NULLIF(game_param, (
+    SELECT g.game_id
+    FROM players p
+    JOIN games g ON g.home_team_id = p.team_id OR g.away_team_id = p.team_id
+    WHERE p.player_id = player_param
+      AND COALESCE((g.game_datetime AT TIME ZONE 'America/New_York')::date, g.game_date) BETWEEN start_param AND end_param
+      AND g.is_exhibition IS NOT TRUE
+    ORDER BY g.game_datetime ASC NULLS LAST, g.game_date ASC, g.game_id ASC
+    LIMIT 1
+  ));
+$$;
+
 DROP FUNCTION IF EXISTS fantasy_lineup_scores(INTEGER, INTEGER);
 DROP FUNCTION IF EXISTS fantasy_lineup_scores(INTEGER, INTEGER, TEXT);
 
@@ -795,8 +812,9 @@ LANGUAGE sql AS $$
       s.slot,
       s.player_id,
       COALESCE(
-        s.game_id,
-        (SELECT fantasy_default_game(s.player_id, w.start_date, w.end_date) FROM week_range w)
+        (SELECT COALESCE(fantasy_pinned_game(s.player_id, s.game_id, w.start_date, w.end_date),
+                         fantasy_default_game(s.player_id, w.start_date, w.end_date)) FROM week_range w),
+        s.game_id
       ) AS chosen_game_id
     FROM slots s
   ),
@@ -886,8 +904,9 @@ LANGUAGE sql AS $$
       s.slot,
       s.player_id,
       COALESCE(
-        s.game_id,
-        (SELECT fantasy_default_game(s.player_id, w.start_date, w.end_date) FROM week_range w)
+        (SELECT COALESCE(fantasy_pinned_game(s.player_id, s.game_id, w.start_date, w.end_date),
+                         fantasy_default_game(s.player_id, w.start_date, w.end_date)) FROM week_range w),
+        s.game_id
       ) AS chosen_game_id
     FROM slots s
   ),

@@ -132,22 +132,23 @@ CREATE OR REPLACE FUNCTION fantasy_slot_states(
       AND COALESCE((g.game_datetime AT TIME ZONE 'America/New_York')::DATE, g.game_date) BETWEEN w.start_date AND w.end_date
       AND g.is_exhibition IS NOT TRUE
   ), picked AS (
-    SELECT s.*, w.ended,
-      CASE WHEN s.saved_game_id IS NOT NULL THEN s.saved_game_id
-           WHEN s.player_id IS NOT NULL THEN fantasy_default_game(s.player_id, w.start_date, w.end_date) END AS used_game
+    SELECT s.*, w.ended, p.pinned_game,
+      COALESCE(p.pinned_game, fantasy_default_game(s.player_id, w.start_date, w.end_date)) AS used_game
     FROM slots s CROSS JOIN w
+    -- pinned_game is a saved game 2 or later; a blank slot or a saved game 1 follows the default.
+    CROSS JOIN LATERAL (SELECT fantasy_pinned_game(s.player_id, s.saved_game_id, w.start_date, w.end_date) AS pinned_game) p
   )
   SELECT pk.fantasy_team_id, pk.slot, pk.part, pk.player_id, pk.saved_game_id,
-    CASE WHEN pk.saved_game_id IS NOT NULL AND c.game_id IS NULL THEN NULL ELSE pk.used_game END,
-    CASE WHEN pk.saved_game_id IS NOT NULL AND c.game_id IS NULL THEN 0
+    CASE WHEN pk.pinned_game IS NOT NULL AND c.game_id IS NULL THEN NULL ELSE pk.used_game END,
+    CASE WHEN pk.pinned_game IS NOT NULL AND c.game_id IS NULL THEN 0
          WHEN c.is_final AND c.has_box THEN COALESCE(pg.pts, 0)
          ELSE COALESCE(pg.pts, lpg.pts, 0) END::INTEGER,
     CASE
       WHEN pk.player_id IS NULL THEN 'missing'
-      WHEN pk.saved_game_id IS NOT NULL AND c.game_id IS NULL THEN 'stale'
+      WHEN pk.pinned_game IS NOT NULL AND c.game_id IS NULL THEN 'stale'
       WHEN pk.used_game IS NULL THEN CASE WHEN pk.ended THEN 'no_game' ELSE 'waiting' END
       WHEN c.is_off THEN CASE
-        WHEN pk.saved_game_id IS NOT NULL THEN 'final'
+        WHEN pk.pinned_game IS NOT NULL THEN 'final'
         -- A blank slot lands on an off game only when nothing else is left: wait for the window to end (a game may be
         -- rescheduled into it), then any final game still needs its box score.
         WHEN NOT pk.ended THEN 'waiting'
@@ -156,7 +157,7 @@ CREATE OR REPLACE FUNCTION fantasy_slot_states(
         ELSE 'final' END
       WHEN NOT c.is_final THEN 'waiting'
       WHEN NOT c.has_box THEN CASE WHEN pk.ended THEN 'missing' ELSE 'waiting' END
-      WHEN pk.saved_game_id IS NOT NULL THEN 'final'
+      WHEN pk.pinned_game IS NOT NULL THEN 'final'
       WHEN COALESCE(pg.minutes, lpg.minutes, 0) > 0
         OR COALESCE(pg.pts, lpg.pts, 0) + COALESCE(pg.fga, lpg.fga, 0) + COALESCE(pg.fta, lpg.fta, 0)
          + COALESCE(pg.reb, lpg.reb, 0) + COALESCE(pg.ast, lpg.ast, 0) + COALESCE(pg.pf, lpg.pf, 0) > 0 THEN 'final'
