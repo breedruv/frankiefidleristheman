@@ -63,7 +63,7 @@ The task file is the handoff; do not rely on the other tool's chat history. Only
 - Lineups lock at 1:00 PM Eastern on the day of the scoring window's first tip-off (Christmas Round 1: Nov. 30, 2026 at 1:00 PM).
 - Andrew or Sam, as admins, can still enter or update lineups after the lock (Matchup page, Admin, SQL, importer).
 - The `/commissioner` page has its own permanent lock per scoring window (`fantasy_window_locks`): the "Lock week" button, or automatically at the first tip-off of any player in a saved lineup that window. A locked window is read-only there; corrections go through the back end, and before any manual SQL correction to lineups or games run `SELECT commissioner_sync_all_locks();` so a due lock is recorded first (the importer does this itself). "Download for Excel" exports the saved lineups as an .xlsx in the workbook layout (copy B31:AA51 from it and paste at B31 of the `Scoreboard` sheet); "Copy as text" is secondary.
-- When no game is specified, the player's first game actually played in the window counts. A specified game 2 (or later) means the college team's Nth scheduled game.
+- When no game is specified, the player's first game actually played in the window counts. A specified game 2 (or later) means the college team's Nth scheduled game. A specified game 1 counts as no game specified, so a DNP there rolls to the next game. This applies to all seven slots, T1 and T2 included.
 - Andrew imports the league's `.xls` lineup workbook with `python/import_lineups.py` (see `python/README.md`). Its layout stays the same; team blocks move with the yearly numbers.
 
 ### Scoring

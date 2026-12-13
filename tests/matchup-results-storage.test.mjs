@@ -57,6 +57,9 @@ test('matchup results SQL (isolated local PostgreSQL)', {
   const defaultGame = live.match(/CREATE OR REPLACE FUNCTION fantasy_default_game[\s\S]*?\$\$;/);
   assert.ok(defaultGame, 'fantasy_default_game must stay in db/live-scoring.sql');
   await db.query(defaultGame[0]);
+  const pinnedGame = live.match(/CREATE OR REPLACE FUNCTION fantasy_pinned_game[\s\S]*?\$\$;/);
+  assert.ok(pinnedGame, 'fantasy_pinned_game must stay in db/live-scoring.sql');
+  await db.query(pinnedGame[0]);
   const details = live.match(/CREATE OR REPLACE FUNCTION fantasy_lineup_details[\s\S]*?\n\$\$;/);
   assert.ok(details, 'fantasy_lineup_details must stay in db/live-scoring.sql');
   await db.query(details[0]);
@@ -109,9 +112,12 @@ test('matchup results SQL (isolated local PostgreSQL)', {
   await t.test('slot states: played, specified DNP, DNP waiting for a later game, all-DNP, no box score, stale, postponed', async () => {
     await reset();
     await week('christmas', 2, '2026-12-07', '2026-12-13');
-    for (const p of [1, 2, 3, 4, 5, 6, 7, 8, 9]) await player(p);
+    for (const p of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) await player(p);
     await game(11, 1, ET(8, '19:00'), 'Final'); await stat(11, 1, 17);                      // C played
-    await game(21, 2, ET(8, '19:00'), 'Final'); await stat(21, 2, 0, 0);                    // F1 specified, DNP
+    await game(20, 2, ET(7, '19:00'), 'Final'); await stat(20, 2, 8);                        // F1's game 1
+    await game(21, 2, ET(8, '19:00'), 'Final'); await stat(21, 2, 0, 0);                    // F1 specified game 2, DNP
+    await game(101, 10, ET(8, '19:00'), 'Final'); await stat(101, 10, 0, 0);                // team 2 T1: saved game 1, DNP
+    await game(102, 10, ET(12, '19:00'), '12/12 - 7:00 PM EST');
     await game(31, 3, ET(8, '19:00'), 'Final'); await stat(31, 3, 0, 0);                    // F2 DNP, a later game remains
     await game(32, 3, ET(12, '19:00'), '12/12 - 7:00 PM EST');
     await game(41, 4, ET(8, '19:00'), 'Final'); await stat(41, 4, 0, 0);                    // G1 DNP in every game
@@ -119,10 +125,11 @@ test('matchup results SQL (isolated local PostgreSQL)', {
     await game(51, 5, ET(8, '19:00'), 'Final');                                             // G2 final with no box score
     await game(61, 6, ET(8, '19:00'), 'Final'); await stat(61, 6, 30);                      // T1 specifies a game outside the window
     await game(62, 6, ET(20, '19:00'), 'Final');
-    await game(71, 7, ET(9, '19:00'), 'Postponed');                                         // T2 specified postponed game
+    await game(70, 7, ET(7, '19:00'), 'Final'); await stat(70, 7, 6);
+    await game(71, 7, ET(9, '19:00'), 'Postponed');                                         // T2 specified postponed game 2
     await lineup('christmas', 2, 1, [1, 2, 3, 4, 5, 6, 7], [null, 21, null, null, null, 62, 71]);
     await game(81, 8, ET(9, '19:00'), 'Final'); await stat(81, 8, 0, 12);                  // played zero points
-    await lineup('christmas', 2, 2, [8, 9]);                                                 // player 9 has no game at all
+    await lineup('christmas', 2, 2, [8, 9, null, null, null, 10], [null, null, null, null, null, 101]); // player 9 has no game at all
     const during = await states(ET(10));
     assert.deepEqual(during['1:C'], ['final', 17]);
     assert.deepEqual(during['1:F1'], ['final', 0]);
@@ -135,11 +142,16 @@ test('matchup results SQL (isolated local PostgreSQL)', {
     assert.deepEqual(during['2:F1'], ['waiting', 0], 'no game yet, window still open');
     assert.deepEqual(during['2:F2'], ['missing', 0], 'empty slot');
     assert.deepEqual(during['3:C'], ['missing', 0], 'no lineup at all');
+    assert.deepEqual(during['2:T1'], ['waiting', 0], 'a DNP in a saved game 1 waits for the next game, tiebreakers too');
     const after = await states(ET(14, '07:00'));
     assert.deepEqual(after['2:F1'], ['no_game', 0], 'no game in an ended window scores 0');
     assert.deepEqual(after['1:G2'], ['missing', 0], 'still no box score after the window: review');
     await db.query("UPDATE games SET status='Final' WHERE game_id=32"); await stat(32, 3, 9);
     assert.deepEqual((await states(ET(13)))['1:F2'], ['final', 9], 'the later game counts once played');
+    await db.query("UPDATE games SET status='Final' WHERE game_id=102"); await stat(102, 10, 11);
+    assert.deepEqual((await states(ET(13)))['2:T1'], ['final', 11]);
+    const shown = (await db.query("SELECT points FROM fantasy_lineup_details(2026,2,2,'christmas') WHERE slot='T1'")).rows[0];
+    assert.equal(shown.points, 11, 'the scoreboard shows the same game');
   });
 
   await t.test('the SQL decision matches the JavaScript decision for every shared case', async () => {
