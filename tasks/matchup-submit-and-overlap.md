@@ -9,6 +9,14 @@ Depends on `tasks/commissioner-lock-matchup.md`: build that first. Both parts be
 - `/matchup` has two buttons: **Save** and **Submit for Week X**.
 - Also to solve: the Christmas Tournament and the Regular Season overlap, and most teams use the same lineup for both, so the commissioner needs an easy way to manage them.
 
+## Answers from Andrew (2026-12-19, second round)
+1. Save is a private draft; Submit is the official lineup: yes.
+2. Team Lineup view going away: asked for an explanation (see open question 2 below).
+3. Overlap default is "same lineup in both unless unticked": yes.
+4. Lock pairing: lock both windows only when the two lineups are the same; when they differ, only the window the commissioner is showing is saved and locked.
+5. Both Andrew and Sam may submit the A/S lineup: yes.
+6. Wanted before next week (timing: see open question 6).
+
 ## Part 1: Save and Submit
 
 ### Today
@@ -42,21 +50,17 @@ Each window has its own matchups (tournament bracket versus regular pairing), it
 - **Pairs come from the data, not a hard-coded list:** two windows overlap when `start_date` and `end_date` match across `season_type` (christmas and regular). Round 7 pairs with Week 4 only if the round exists.
 - **One entry saves both.** On `/commissioner`, for an overlapping window a checkbox "Same lineup for Regular Week 1" (default on) saves both rows in one transaction. Untick it for a team that uses different lineups; the two rows are then independent.
 - **Same on `/matchup`:** "Submit for Week X" also submits for the paired window, with the same checkbox.
-- **Locks move together.** Locking one window of a pair (button or first tip-off) locks both, so the copies cannot diverge after games start. A team knocked out of the tournament (two losses) still has a Regular lineup; the Christmas copy is simply unused.
+- **Locks follow the lineups (Andrew's answer 4).** Automatic tip-off locks need no new coupling: when both windows hold the same lineups they hit the same first tip-off and lock at the same instant; when a team's lineups differ, each window locks on its own. The manual "Lock week" button locks only the window the commissioner is showing, and offers "Lock both" only when every saved lineup is identical in the two windows. Saving with the box ticked writes both windows; saving with it unticked writes only the shown window. A team knocked out of the tournament (two losses) still has a Regular lineup; the Christmas copy is simply unused.
 - **Matchups stay separate** (opponents differ by competition); the commissioner page keeps a Christmas/Regular switch for the opponent list and shows which competition each saved lineup counts for.
 - **Scoring is unchanged:** each competition scores its own window; Christmas results still affect only the tournament.
 - **Implementation shape:** the save function from the lock plan takes a list of windows and writes them under one advisory lock; the lock function locks every window in the pair. No new tables; the pair is derived at read time from `fantasy_weeks`.
 
 ### Tests
-Pair derivation (dates match, Round 7 optional, no pair when dates differ), both rows written atomically, one failing write rolls both back, locking one locks both, the unticked box leaves the other window untouched, a locked pair refuses both, and the importer path still syncs locks.
+Pair derivation (dates match, Round 7 optional, no pair when dates differ), both rows written atomically, one failing write rolls both back, the unticked box leaves the other window untouched, "Lock both" offered only when every saved lineup is identical, locking one window never locks a pair whose lineups differ, a locked window refuses saves while its pair stays editable if unlocked, and the importer path still syncs locks.
 
 ## Open questions for Andrew
-1. Is "Save" a private draft and "Submit" the official lineup (the design above)? Or should Save also update the official lineup?
-2. Should the Team Lineup view on `/matchup` go away, replaced by the Submitted status? Recommended: yes.
-3. Overlap default: same lineup in both competitions unless unticked. Right default?
-4. Should locking one competition always lock its pair? Recommended: yes.
-5. Can Sam submit A/S's lineup too, or only Andrew? (Both are full administrators today; recommended: both, with the "submitted by" record.)
-6. Build order: commissioner-lock plan first, then this one. Before or after the Dec. 21 lock (Dec. 21 is also the first overlap window, Round 4 and Week 1)? For Dec. 21 the commissioner enters both by hand, as today.
+2. **Team Lineup view.** Today `/matchup` has two views: Proposal (your private draft) and Team Lineup (saves straight to the official lineup). With Save and Submit the Team Lineup view does the same job as Submit, so keeping it means two ways to change the official lineup. Recommended: replace it with a read-only "Submitted lineup" panel (what is official now, who submitted, when, which games) next to the editor, and put the Submit button on the editor. Cost: to change the official lineup you edit the draft and press Submit (one extra click). Benefit: one path, one record of who changed it, and the lock check in one place. Alternative: keep the Team Lineup view as an editable second view and add Submit to it too.
+6. **Timing.** Today is Sat. Dec. 19 and the first lock is Mon. Dec. 21 at 1:00 PM ET (also the first overlap window, Round 4 and Week 1). Both builds need database changes, a Codex plan check and review, and Andrew's approval before applying SQL. Recommended: build the commissioner-lock fix first (small), then Submit and the overlap, each on its own branch, and treat "before next week" as before the Dec. 28 week unless you want the commissioner-lock fix by Monday. For Monday the commissioner enters both windows by hand, as today.
 
 ## Plan check (Codex adds gaps and risks below; no code changes)
 (empty)
