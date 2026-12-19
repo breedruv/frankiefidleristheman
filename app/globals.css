@@ -1447,3 +1447,5 @@ main { padding: 2rem 4vw 3.5rem; }
 .lineup-editing { margin: 0.25rem 0 0.5rem; color: var(--muted); font-size: 0.85rem; }
 .lineup-editing strong { color: var(--accent-2); }
 .lineup-copy { margin-top: 0.5rem; }
+
+.matchup-window-game small.matchup-projection { color: var(--accent-2); font-weight: 700; }
