@@ -44,3 +44,11 @@ On/off per category, priority (urgent, normal, quiet), quiet hours, and a "send 
 
 ## Slice A: what was built
 `db/notification-preferences.sql`, `lib/notificationRules.mjs` (rules), `lib/notifyMember.js` (send to one member; `notify` takes an optional `topic`), `app/admin/notifications/` (page, actions, time zone field), a "Notifications" link in the nav, tests `tests/notificationRules.test.mjs`, `tests/notification-actions.test.mjs` and entries in the access test. Run `db/notification-preferences.sql` in the Supabase SQL editor before using the page.
+
+## Slice B1: daily digest (built 2026-12-19, branch `digest`)
+- `lib/digest.mjs` (pure: when it is due, the text), `lib/digestData.js` (roster games today, roster injuries, collector heartbeat), and a `digest` job in `scripts/collector.mjs`.
+- Sent once a day per member at 8:00 AM in the member's own time zone, through their own topic, only if they have a topic and the Daily digest switch is on. Default priority quiet (low, no sound); sent silently inside quiet hours. A failed delivery is retried every 10 minutes and alerts once like any collector job.
+- Last send per member is stored in `sync_log` as `digest_Andrew` and `digest_Sam`.
+- Content: today's roster games with tip times in the member's time zone (`*` marks this week's starters), roster injuries, and whether the collector heartbeat is fresh.
+- Needs the collector restarted on this code, and each member's topic created on the Notifications page.
+- Open: a per-member digest time (fixed at 8:00 AM local for now).
