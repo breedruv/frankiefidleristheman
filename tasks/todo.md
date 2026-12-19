@@ -21,6 +21,7 @@ Done 2026-12-19: 1:00 PM lineup lock; game-date sync (triggers live, 0 mismatche
 7. Matchup results slices B and C (`tasks/matchup-results.md`).
 
 ## Later (do not start until the above is done)
+- **Our team's submissions on the commissioner tab** (added 2026-12-19, needs a short plan first; touches lineups, so full process). Andrew wants A/S's own lineup submissions to be available on `/commissioner`. Open questions to settle before planning: (1) does `/commissioner` already let a member save the A/S lineup like any other team, and the gap is that the Matchup-page proposals and A/S lineup do not appear or cannot be sent from there? (2) should Andrew's and Sam's proposals show on `/commissioner` so one can be chosen as the A/S lineup? (3) does it replace saving the A/S lineup on `/matchup`, or sit beside it? Related: `tasks/commissioner-lock-matchup.md` (one lock rule for both pages).
 - Christmas Tournament page and Regular Season page with standings.
 - Remove the unused exhibition switches; confirm Supabase Auth URLs.
 - Scheduled (unattended) agents, such as a collector health check.
