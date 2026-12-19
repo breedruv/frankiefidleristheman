@@ -1,5 +1,6 @@
 import Link from "next/link";
 import ProposedLineupPreview from "../components/ProposedLineupPreview";
+import { requireMember } from "../../lib/requireMember";
 
 function MiniTable() {
   return <div className="mini-table"><div><span>Player</span><span>PPG</span></div><div><strong>Rasheem Dunn</strong><b>25.4</b></div><div><strong>Nate Johnson</strong><b>19.8</b></div><div><strong>Dorian Finley</strong><b>18.6</b></div></div>;
@@ -9,7 +10,8 @@ function Header({ name, subtitle, links, theme }) {
   return <header><div className="preview-brand"><span className="preview-mark">CBB</span><div><strong>{name}</strong><small>{subtitle}</small></div></div><nav>{links}</nav><button>Week 7</button></header>;
 }
 
-export default function DesignPreviewPage() {
+export default async function DesignPreviewPage() {
+  await requireMember();
   return <div className="design-preview-page">
     <div className="preview-intro"><span className="preview-kicker">Btown Sparties · Design study</span><h1>Three directions for the league home</h1><p>Each panel uses the same content so you can compare the personality, density, and emphasis of the design—not the data.</p><Link href="/">Return to the app</Link></div>
     <div className="preview-grid">

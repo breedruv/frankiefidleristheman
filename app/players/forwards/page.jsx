@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getFantasyRoster } from "../../../lib/queries";
+import { requireMember } from "../../../lib/requireMember";
 
 const TEAM_ID = 2;
 
@@ -22,6 +23,7 @@ const normalizePosition = (value) => {
 };
 
 export default async function ForwardsPage() {
+  await requireMember();
   const roster = await getFantasyRoster({ teamId: TEAM_ID });
   const forwards = roster.filter((player) => normalizePosition(player.player_position) === "F");
 

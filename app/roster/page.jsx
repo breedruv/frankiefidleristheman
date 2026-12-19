@@ -1,4 +1,5 @@
 import { getRosterSnapshot } from "../../lib/queries";
+import { requireMember } from "../../lib/requireMember";
 
 const formatNumber = (value, digits = 1) => {
   if (value === null || value === undefined || Number.isNaN(Number(value))) {
@@ -8,6 +9,7 @@ const formatNumber = (value, digits = 1) => {
 };
 
 export default async function RosterPage() {
+  await requireMember();
   const players = await getRosterSnapshot(100);
 
   return (

@@ -1449,3 +1449,6 @@ main { padding: 2rem 4vw 3.5rem; }
 .lineup-copy { margin-top: 0.5rem; }
 
 .matchup-window-game small.matchup-projection { color: var(--accent-2); font-weight: 700; }
+
+.lineup-warning { grid-column: 1 / -1; border: 1px solid #c9a227; background: rgba(201, 162, 39, 0.12); border-radius: 8px; padding: 0.5rem 0.75rem; font-size: 0.9rem; }
+.lineup-warning p { margin: 0.15rem 0; }

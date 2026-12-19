@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getPlayerGameLog, getPlayerProfile, getPlayerStatAverages, getPlayerSummaries } from "../../../lib/queries";
 import { DRAFT_SEASON } from "../../../lib/draftRules.mjs";
+import { requireMember } from "../../../lib/requireMember";
 
 const formatNumber = (value, digits = 1) => {
   if (value === null || value === undefined || Number.isNaN(Number(value))) {
@@ -10,6 +11,7 @@ const formatNumber = (value, digits = 1) => {
 };
 
 export default async function PlayerPage({ params }) {
+  await requireMember();
   const { playerId } = await params;
   const numericPlayerId = Number(playerId);
   const player = await getPlayerProfile(numericPlayerId);
