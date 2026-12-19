@@ -1,6 +1,6 @@
 # Plan: the commissioner lock must also stop saves on the Matchup page
 
-Status: BUILT on branch `matchup-commissioner-lock` (local only, 2026-12-19). `db/matchup-team-lineup-save.sql` is NOT applied to Supabase yet: apply it BEFORE this code is deployed, or team saves from /matchup fail until it exists. Codex plan check and review still pending. Source: `tasks/audit-access.md` finding M2 (confirmed by tracing the code).
+Status: BUILT on branch `matchup-commissioner-lock` (local only, 2026-12-19). `db/matchup-team-lineup-save.sql` was applied to Supabase on 2026-12-19 (verified: service role only), then the code merged and pushed. Codex plan check and review still pending. Source: `tasks/audit-access.md` finding M2 (confirmed by tracing the code).
 Process (AGENTS.md): lineups + database change = full process. Plan (Claude) -> plan check (Codex) -> Andrew approves -> build (Claude, branch `matchup-commissioner-lock`) -> review (Codex) -> fix -> Andrew approves the merge.
 
 ## The problem
