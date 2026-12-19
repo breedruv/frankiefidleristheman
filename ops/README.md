@@ -5,7 +5,7 @@ Files in git replace copy and paste. The dev PC (Claude and Andrew) writes **ass
 ## Assignments (dev PC -> 24/7 PC)
 - Written on `main` as `ops/assignments/<yyyy-mm-dd>-<topic>.md` and pushed (Andrew approves the push).
 - The collector runs `git fetch` every 15 minutes (only in a git clone) and sends one ntfy push, "New assignment for the 24/7 PC", for each file it has not announced. It never merges or changes files.
-- To act: on the 24/7 PC, `git pull`, then start Claude with `claude --agent collector` and say "read the newest assignment in ops/assignments/".
+- To act: on the 24/7 PC, start Claude with `claude --agent collector`. The agent runs `git pull --ff-only` first, then does every assignment that has no report yet. The ntfy push only tells you to start it; the collector never changes files itself.
 - Format: Goal, Steps, Done when, Do not. Never put secrets in a file here.
 
 ## Reports (24/7 PC -> dev PC)

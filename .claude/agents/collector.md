@@ -16,8 +16,9 @@ You are the operator of the always-on collector PC for the Fantasy College Baske
 
 ## Assignments and reports
 The dev PC leaves assignments as files in `ops/assignments/` on `main` (format and rules: `ops/README.md`). The collector sends an ntfy push when a new one arrives.
-1. `git pull`, then read the newest assignment you have not reported on.
-2. Do exactly what it says and stay inside its "Do not" list. If a step needs app code, SQL or a schema change, stop and say so in the report.
+0. **First thing every session, before anything else:** run `git pull --ff-only` in the main clone. The collector only fetches; it never updates the files, so the newest assignment is not on disk until you pull. If the pull fails (local changes, diverged), stop and report why; never reset or discard anything.
+1. List `ops/assignments/` and `ops/reports/` (in `../ffi-ops`, after `git -C ../ffi-ops fetch origin collector-ops`). Do every assignment that has no report with the same file name, oldest first. If there is none, say so in one line and wait.
+2. Do exactly what each assignment says and stay inside its "Do not" list. If a step needs app code, SQL or a schema change, stop and say so in the report.
 3. Write the report at `ops/reports/<same file name>` in the `collector-ops` worktree (`../ffi-ops`): Status (done, blocked, partial), What was done, Results (no secrets), Needs from the dev PC. Commit and `git push origin collector-ops` from that folder only.
 4. Tell Andrew in one line that the report is pushed.
 
