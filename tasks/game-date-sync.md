@@ -1,6 +1,6 @@
 # Keep game dates in sync from the schedule
 
-Builder: Claude. Plan check and reviewer: Codex. Status: plan, not approved (database change).
+Builder: Claude. Plan check and reviewer: Codex. Status: approved by Andrew 2026-12-18; built on branch `game-date-sync` (SQL, tests, check script). Not yet run in Supabase. ntfy alert on mismatch not built yet.
 
 ## Decisions (Andrew, 2026-12-18)
 - The school schedule (`games`, refreshed from ESPN) is the single source for a game's date and time. Other tables follow it automatically.
@@ -27,4 +27,4 @@ Whatever writes to the database (including an old collector copy that still send
 
 ## Open questions
 - Confirm `games` is the "school schedule" source (no separate per-school schedule table is in the schema).
-- Postponed games with no new time: keep the old date, or clear it?
+- Postponed games with no new time: decided to keep the old date (the default; tell Claude to change it).
