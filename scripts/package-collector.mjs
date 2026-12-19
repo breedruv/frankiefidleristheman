@@ -15,6 +15,7 @@ const files = {
   "lib/draftRules.mjs": "lib/draftRules.mjs",
   "lib/notify.js": "lib/notify.js",
   "lib/collectorSchedule.mjs": "lib/collectorSchedule.mjs",
+  "lib/opsInbox.mjs": "lib/opsInbox.mjs",
   "scripts/collector.mjs": "scripts/collector.mjs",
   "scripts/run-collector.cmd": "scripts/run-collector.cmd",
   "python/espn_ingest.py": "python/espn_ingest.py",

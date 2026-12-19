@@ -3,7 +3,9 @@
 //   node scripts/collector.mjs [--all-games] [--once]
 import dotenv from "dotenv";
 import os from "node:os";
-import { spawn } from "node:child_process";
+import { spawn, execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 dotenv.config({ path: ".env.local" });
 const { supabase } = await import("../lib/supabase.js");
@@ -12,10 +14,12 @@ const { runInjuryCheck, rosterTipsToday } = await import("../lib/injuryCheck.js"
 const { notify } = await import("../lib/notify.js");
 const { easternGameDay } = await import("../lib/liveScoring.mjs");
 const { dailyJobDue, injuryCheckDue, liveWindowOpen } = await import("../lib/collectorSchedule.mjs");
+const { assignmentsFromListing, newAssignments, inboxMessage } = await import("../lib/opsInbox.mjs");
 
 const MINUTE = 60 * 1000;
 const LIVE_INTERVAL_MS = 5 * MINUTE;
 const HEARTBEAT_MS = 5 * MINUTE;
+const INBOX_MS = 15 * MINUTE;
 const RETRY_MS = 30 * MINUTE;
 const TIPS_CACHE_MS = 15 * MINUTE;
 const STATS_HOUR = 4; // ET; late West Coast games are final by then
@@ -26,7 +30,7 @@ const args = process.argv.slice(2);
 const allGames = args.includes("--all-games") || process.env.COLLECTOR_ALL_GAMES === "true";
 const once = args.includes("--once");
 const python = process.env.PYTHON || "python";
-const state = { lastLive: 0, lastHeartbeat: 0, failing: new Set(), retryAt: new Map(), alerted: new Set(), tips: { at: 0, value: [] } };
+const state = { lastInbox: 0, lastLive: 0, lastHeartbeat: 0, failing: new Set(), retryAt: new Map(), alerted: new Set(), tips: { at: 0, value: [] } };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, Math.max(ms, 0)));
 const log = (message) => console.log(`${new Date().toLocaleString()} ${message}`);
@@ -127,12 +131,32 @@ async function injuries(now) {
   }
 }
 
+// Assignments from the dev PC: fetch origin/main (never merges or changes files) and push a ntfy
+// message when ops/assignments/ has a file we have not announced yet. Skipped when this folder is not a git clone.
+const execFileAsync = promisify(execFile);
+const INBOX_STATE = "logs/ops-seen.json";
+async function opsInbox(now) {
+  if (now.getTime() - state.lastInbox < INBOX_MS) return;
+  state.lastInbox = now.getTime();
+  if (!existsSync(".git")) return;
+  await execFileAsync("git", ["fetch", "--quiet", "origin", "main"], { timeout: 60000 });
+  const { stdout } = await execFileAsync("git", ["ls-tree", "-r", "--name-only", "origin/main", "ops/assignments/"], { timeout: 30000 });
+  const listed = assignmentsFromListing(stdout);
+  const seen = existsSync(INBOX_STATE) ? JSON.parse(readFileSync(INBOX_STATE, "utf8")) : null;
+  const fresh = newAssignments(listed, seen);
+  if (!fresh.length) return;
+  await notify("New assignment for the 24/7 PC", inboxMessage(fresh), { priority: 3, tags: ["inbox_tray"] });
+  mkdirSync("logs", { recursive: true });
+  writeFileSync(INBOX_STATE, JSON.stringify([...new Set([...(seen || []), ...listed])], null, 1));
+}
+
 log(`Collector started on ${os.hostname()} (${allGames ? "all scheduled games" : "lineup games"}).`);
 if (!once) await notify("Collector started", `${os.hostname()} · ${allGames ? "all games" : "lineup games"}`, { priority: 2 });
 do {
   const now = new Date();
   await track("heartbeat", () => heartbeat(now));
   await track("live", () => live(now));
+  await track("ops-inbox", () => opsInbox(now));
   await daily("stats", STATS_HOUR, now, () => runPython(["stats", "--since", sinceIso(now, 3)]));
   // Shot maps for games finalized by live scoring (the stats backstop skips games that already have box scores).
   await daily("shots", STATS_HOUR, now, () => runPython(["shots", "--since", sinceIso(now, 3)]));
