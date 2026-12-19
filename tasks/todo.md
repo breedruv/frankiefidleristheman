@@ -13,6 +13,7 @@ Done 2026-12-19: 1:00 PM lineup lock; game-date sync (triggers live, 0 mismatche
 (none)
 
 ## Next, in order
+1. **Submit from `/matchup` and the Christmas/Regular overlap** (`tasks/matchup-submit-and-overlap.md`): after the commissioner-lock plan, which it builds on. Plan written; Andrew approves first.
 2. Collector PC: confirm the date check after the 4 AM and 5 AM runs on the new code; make `collector\setup.ps1` work from a git clone, or document the manual steps (`docs/collector.md`).
 3. Claude agents: try `frontend`, `backend`, `qa-reviewer` in a fresh session; add `draft` and `roster` later.
 4. **Projections on /matchup** (`tasks/projections-matchup.md`): table, CSV import, AS-only display.
@@ -21,7 +22,7 @@ Done 2026-12-19: 1:00 PM lineup lock; game-date sync (triggers live, 0 mismatche
 7. Matchup results slices B and C (`tasks/matchup-results.md`).
 
 ## Later (do not start until the above is done)
-- **Our team's submissions on the commissioner tab** (added 2026-12-19, needs a short plan first; touches lineups, so full process). Andrew wants A/S's own lineup submissions to be available on `/commissioner`. Open questions to settle before planning: (1) does `/commissioner` already let a member save the A/S lineup like any other team, and the gap is that the Matchup-page proposals and A/S lineup do not appear or cannot be sent from there? (2) should Andrew's and Sam's proposals show on `/commissioner` so one can be chosen as the A/S lineup? (3) does it replace saving the A/S lineup on `/matchup`, or sit beside it? Related: `tasks/commissioner-lock-matchup.md` (one lock rule for both pages).
+- **Our team's submissions on the commissioner tab, plus the Christmas/Regular overlap** moved to Next (item 1): `tasks/matchup-submit-and-overlap.md`. Answered 2026-12-19: Save and "Submit for Week X" on `/matchup`; only submitted A/S lineups on `/commissioner`; commissioner needs an easy way to handle teams that use the same lineup in both competitions.
 - Christmas Tournament page and Regular Season page with standings.
 - Remove the unused exhibition switches; confirm Supabase Auth URLs.
 - Scheduled (unattended) agents, such as a collector health check.
