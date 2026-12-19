@@ -1,6 +1,6 @@
 # Claude agents
 
-Builder: Claude. Plan check: Codex. Status: plan, not approved.
+Builder: Claude. Plan check: Codex. Status: `frontend`, `backend`, `qa-reviewer` built on branch `claude-agents` (2026-12-18). Manager guide and brief templates: `docs/claude-agents.md`. `draft` and `roster` later. Agents load only when a session starts (or via /agents), so they cannot be called in the session that created them.
 
 ## Goal
 Project agents in `.claude/agents/`, matching the Codex ones in `.codex/agents/`. `AGENTS.md` stays the single rulebook; each tool uses its own folder. Agents are called during sessions (not unattended).
