@@ -91,5 +91,5 @@ Supabase Auth settings (public signup, redirect URLs, email templates); Vercel e
 - Drafted-position warning on `/matchup` (`lib/lineupWarnings.mjs`, matchup review M1). The server still does not warn; only the client does.
 - M1: `requireMember()` on compare, player pages, roster, picks, admin/draft, design-preview (`tests/privatePages.test.mjs`).
 - L1: unreachable `/api/sync/live-stats` deleted. L4: `/api/live-stats` returns only five fields (`lib/publicLiveStatus.mjs`). L6: `X-Frame-Options` and `frame-ancestors 'none'` in `proxy.js`.
-- H1/L13: `db/revoke-public-grants.sql` written, NOT applied (needs Andrew's approval).
+- H1/L13: `db/revoke-public-grants.sql` applied to Supabase on 2026-12-19 with Andrew's approval; verified only SELECT on the four public-read tables remains for anon and authenticated.
 - Not fixed: M2 (commissioner lock vs Matchup page; needs a plan), M3, L2, L3, L5, L7-L12, matchup M2-M4 and the home page items 2-5, 7.
