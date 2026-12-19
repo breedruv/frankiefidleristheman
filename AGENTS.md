@@ -61,7 +61,7 @@ The task file is the handoff; do not rely on the other tool's chat history. Only
 - T1 and T2 are players the team selects, of any position. All seven players are unique.
 - C, F and G starters must be players drafted at that position (`draft_selections.drafted_position`: C, F or G). A player's profile or listed positions and height do not widen it. The `/commissioner` page enforces this; the importer and Matchup page only warn.
 - Lineups lock at 1:00 PM Eastern on the day of the scoring window's first tip-off (Christmas Round 1: Nov. 30, 2026 at 1:00 PM).
-- Andrew or Sam, as admins, can still enter or update lineups after the lock (Matchup page, Admin, SQL, importer).
+- After the lock, nobody can save lineups on the Matchup page (Andrew and Sam included); the editor stays visible, read-only. Lineups saved before the rule changed are untouched. Corrections go through Admin, SQL or the importer. `/commissioner` has its own lock (below) and is not affected by the 1:00 PM rule.
 - The `/commissioner` page has its own permanent lock per scoring window (`fantasy_window_locks`): the "Lock week" button, or automatically at the first tip-off of any player in a saved lineup that window. A locked window is read-only there; corrections go through the back end, and before any manual SQL correction to lineups or games run `SELECT commissioner_sync_all_locks();` so a due lock is recorded first (the importer does this itself). "Download for Excel" exports the saved lineups as an .xlsx in the workbook layout (copy B31:AA51 from it and paste at B31 of the `Scoreboard` sheet); "Copy as text" is secondary.
 - When no game is specified, the player's first game actually played in the window counts. A specified game 2 (or later) means the college team's Nth scheduled game. A specified game 1 counts as no game specified, so a DNP there rolls to the next game. This applies to all seven slots, T1 and T2 included.
 - Andrew imports the league's `.xls` lineup workbook with `python/import_lineups.py` (see `python/README.md`). Its layout stays the same; team blocks move with the yearly numbers.
@@ -104,7 +104,6 @@ PPG (with a toggle to include or exclude `MIN = 0` games), MPG, FGM, FGA, 3PM, 3
 - Make the schedule setup more robust across seasons: regular-season pairings are fixed by team number; the tournament and Week 15 pairings are not.
 - The home dashboard still shows a proposal's first scheduled game when none is selected.
 - **Matchup results (`tasks/matchup-results.md`):** slice A (results, freezing, member overrides in Admin → Weeks) is built. Still to build: slice B (Christmas bracket suggestions on `/commissioner`, current matchup from real tournament losses) and slice C (standings, draws, Week 15 and playoff suggestions).
-- **Lineup lock:** the Matchup page locks each player 1 hour before tip-off; change it to the 1:00 PM rule above, keeping admin updates after the lock.
 - **Next project:** Jeff Crose Memorial Christmas Tournament page and Regular Season page with results and standings.
 - Remove the unused exhibition switches.
 - Confirm Supabase Auth URLs match the production address (`docs/draft-workspace.md` still lists the old one).

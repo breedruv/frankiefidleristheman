@@ -18,6 +18,7 @@ import LineupSelector from "../components/LineupSelector";
 import { currentMember } from "../../lib/auth";
 import { chooseCurrentMatchup } from "../../lib/currentMatchup.mjs";
 import { getDraftState } from "../../lib/draftState";
+import { isLineupLocked, lockLabel } from "../../lib/lineupLock.mjs";
 
 async function saveLineup(formData) {
   "use server";
@@ -59,6 +60,10 @@ async function saveLineup(formData) {
   if (lineupMode === "team" && !fantasyTeamId) back("team");
   if (!centerId || !forward1Id || !forward2Id || !guard1Id || !guard2Id || !t1Id || !t2Id) back("incomplete");
   if (new Set([centerId, forward1Id, forward2Id, guard1Id, guard2Id, t1Id, t2Id]).size !== 7) back("duplicate");
+  // 1:00 PM ET lock on the window's start date, enforced here for everyone (not only in the browser).
+  const { data: lockWeek, error: lockWeekError } = await supabase.from("fantasy_weeks").select("start_date").eq("season", season).eq("season_type", seasonType).eq("week", week).maybeSingle();
+  if (lockWeekError) back("1");
+  if (isLineupLocked(lockWeek?.start_date)) back("locked");
 
   const lineup = {
       season,
@@ -128,7 +133,6 @@ const normalizePosition = (value) => {
   return "";
 };
 
-const normalizeStatus = (value) => (value ?? "").toString().trim().toLowerCase();
 
 const parseGameTimeMs = (game) => {
   if (game?.game_datetime) {
@@ -140,34 +144,6 @@ const parseGameTimeMs = (game) => {
     if (!Number.isNaN(ms)) return ms;
   }
   return null;
-};
-
-const isLockedGame = (game, nowMs) => {
-  const status = normalizeStatus(game.status);
-  if (
-    status.includes("final") ||
-    status.includes("in progress") ||
-    status.includes("progress") ||
-    status.includes("live") ||
-    status.includes("complete")
-  ) {
-    return true;
-  }
-  const gameMs = parseGameTimeMs(game);
-  if (gameMs === null) return false;
-  return nowMs >= gameMs - 60 * 60 * 1000;
-};
-
-const getLockedPlayerIds = (games) => {
-  const locked = new Set();
-  const nowMs = Date.now();
-  games.forEach((game) => {
-    if (!game?.player_id) return;
-    if (isLockedGame(game, nowMs)) {
-      locked.add(String(game.player_id));
-    }
-  });
-  return locked;
 };
 
 export default async function MatchupPage({ searchParams }) {
@@ -281,7 +257,9 @@ export default async function MatchupPage({ searchParams }) {
       home_away: isHome ? "Home" : "Away"
     }];
   }));
-  const lockedPlayerIds = selectedWeek ? Array.from(getLockedPlayerIds(weekScheduleAll)) : [];
+  const lineupLocked = isLineupLocked(selectedWeek?.start_date);
+  // Past the lock the editor stays visible but read-only: every roster player counts as locked.
+  const lockedPlayerIds = lineupLocked ? roster.map((player) => String(player.player_id)) : [];
 
   const opponentOptionsByPlayerId = {};
   weekScheduleAll.forEach((game) => {
@@ -420,19 +398,20 @@ export default async function MatchupPage({ searchParams }) {
               gameOptionsByPlayerId={gameOptionsByPlayerId}
             />
             <div>
-              <button className="solid-pill" type="submit" disabled={!selectedWeekNumber || !member}>
+              <button className="solid-pill" type="submit" disabled={!selectedWeekNumber || !member || lineupLocked}>
                 Save {selectedView === "proposal" ? "Proposal" : "Team Lineup"}
               </button>
             </div>
-            {lockedPlayerIds.length > 0 ? (
-              <p className="lineup-locked">Players lock 1 hour before tip-off.</p>
+            {selectedWeek ? (
+              <p className="lineup-locked">{lineupLocked ? `Lineups locked ${lockLabel(selectedWeek.start_date)}. Corrections go through the back end.` : `Lineups lock ${lockLabel(selectedWeek.start_date)}.`}</p>
             ) : null}
             {resolvedSearchParams?.saved === "1" ? (
               <p className="lineup-success">Lineup saved for Week {selectedWeekNumber}.</p>
             ) : null}
             {resolvedSearchParams?.save_error ? (
               <p className="lineup-locked" role="alert">{{
-                incomplete: "Not saved: fill all seven slots (C, F, F, G, G, T1, T2). Locked players can't be changed after their game starts.",
+                incomplete: "Not saved: fill all seven slots (C, F, F, G, G, T1, T2). ",
+                locked: "Not saved: this window's lineups locked at 1:00 PM ET on its first day.",
                 duplicate: "Not saved: each player can fill only one slot.",
                 team: "Not saved: the A/S fantasy team is missing from fantasy_teams.",
                 week: "Not saved: choose a scoring window first."

@@ -57,3 +57,5 @@ Deploy (also at the end of the SQL file): run `db/matchup-results.sql`; deploy t
 ## Database tests
 `npm run test:db` runs every test plus the database suites (`tests/commissioner-storage.test.mjs`, `tests/matchup-results-storage.test.mjs`) against a disposable local PostgreSQL 17: portable binaries in the ffi-postgres folder under %LOCALAPPDATA% (no Windows service), data in its `data` folder, listening on 127.0.0.1:54329, superuser password in `%USERPROFILE%\.ffi-test-pg`. The script starts the server if it is stopped. Each suite works in its own throwaway schema. Plain `npm test` skips these suites.
 
+## Matchup page lineup lock
+Rule is in `AGENTS.md` (Lineups). `lib/lineupLock.mjs` computes 1:00 PM Eastern on the scoring window's start date (`fantasy_weeks.start_date`); the `saveLineup` Server Action in `app/matchup/page.jsx` refuses every save after it (team lineups and proposals, Andrew and Sam included). The page shows the lock time and, once locked, the editor read-only. `/commissioner` uses its own lock. Tests: `tests/lineupLock.test.mjs`.
