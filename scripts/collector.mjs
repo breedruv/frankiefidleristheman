@@ -15,7 +15,7 @@ const { notify } = await import("../lib/notify.js");
 const { easternGameDay } = await import("../lib/liveScoring.mjs");
 const { dailyJobDue, injuryCheckDue, liveWindowOpen } = await import("../lib/collectorSchedule.mjs");
 const { MEMBERS } = await import("../lib/notificationRules.mjs");
-const { loadSettings, notifyMember } = await import("../lib/notifyMember.js");
+const { loadSettings, notifyMember, notifyAlways } = await import("../lib/notifyMember.js");
 const { digestDue, buildDigest } = await import("../lib/digest.mjs");
 const { loadDigestData } = await import("../lib/digestData.js");
 const { reminderOpen, buildReminder } = await import("../lib/lineupReminder.mjs");
@@ -53,14 +53,14 @@ async function lastRun(runType) {
 async function track(job, fn) {
   try {
     const result = await fn();
-    if (state.failing.delete(job)) await notify(`${job} recovered`, `The ${job} job is working again.`, { tags: ["white_check_mark"] });
+    if (state.failing.delete(job)) await notifyAlways(`${job} recovered`, `The ${job} job is working again.`, { tags: ["white_check_mark"] });
     return result ?? true;
   } catch (error) {
     log(`${job} failed: ${error.message}`);
     if (!state.failing.has(job)) {
       state.failing.add(job);
       const manual = job === "injuries" ? " Track injuries manually until it recovers." : "";
-      await notify(`${job} failed`, `${error.message.slice(0, 300)}${manual}`, { priority: 4, tags: ["warning"] });
+      await notifyAlways(`${job} failed`, `${error.message.slice(0, 300)}${manual}`, { priority: 4, tags: ["warning"] });
     }
     return null;
   }
@@ -70,7 +70,7 @@ async function alertOncePerDay(key, title, message, now) {
   const dayKey = `${easternGameDay(now).iso}:${key}`;
   if (state.alerted.has(dayKey)) return;
   state.alerted.add(dayKey);
-  await notify(title, message, { priority: 4, tags: ["rotating_light"] });
+  await notifyAlways(title, message, { priority: 4, tags: ["rotating_light"] });
 }
 
 function runPython(jobArgs) {
@@ -135,7 +135,7 @@ async function injuries(now) {
     const who = `${change.starter ? "STARTER " : ""}${change.name || change.player_id}`;
     const what = change.type === "cleared" ? `no longer listed (was ${change.status})`
       : `${change.status}${change.injury ? ` (${change.injury})` : ""}${change.type === "changed" ? `, was ${change.from}` : ""}`;
-    await notify(`Injury: ${who}`, what, { priority: change.starter && change.type !== "cleared" ? 5 : 3, tags: ["ambulance"] });
+    await notifyAlways(`Injury: ${who}`, what, { priority: change.starter && change.type !== "cleared" ? 5 : 3, tags: ["ambulance"] });
   }
 }
 

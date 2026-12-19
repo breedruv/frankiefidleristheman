@@ -72,3 +72,14 @@ test("the form is parsed and cleaned", () => {
   assert.equal(s.categories.result_decided.on, false);
   assert.equal(s.categories.daily_digest.priority, "quiet");
 });
+
+import { alertTopics } from "../lib/notificationRules.mjs";
+
+test("alert topics: shared topic plus each member's, once each, ignoring blanks", () => {
+  const a = "ffi-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+  const b = "ffi-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+  assert.deepEqual(alertTopics(a, [{ ntfy_topic: a }, { ntfy_topic: b }, { ntfy_topic: null }, { ntfy_topic: "  " }]), [a, b]);
+  assert.deepEqual(alertTopics(undefined, [{ ntfy_topic: b }]), [b]);
+  assert.deepEqual(alertTopics(a, []), [a]);
+  assert.deepEqual(alertTopics("", []), []);
+});

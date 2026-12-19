@@ -53,8 +53,14 @@ On/off per category, priority (urgent, normal, quiet), quiet hours, and a "send 
 - Needs the collector restarted on this code, and each member's topic created on the Notifications page.
 - Open: a per-member digest time (fixed at 8:00 AM local for now).
 
-## Slice B2: lineup reminder (built 2026-12-19, branch `lineup-reminder`, local only)
+## Slice B2: lineup reminder (built 2026-12-19)
 - `lib/lineupReminder.mjs` (pure), `lib/reminderData.js`, and a `lineup-reminder` job in `scripts/collector.mjs`, checked every 10 minutes.
 - From 8:00 AM ET until the 1:00 PM ET lock on a window's first day (`fantasy_weeks.start_date`), each member with a topic and the switch on gets one reminder per window if the A/S team lineup is missing or incomplete. Default priority urgent, so quiet hours do not hold it back. Once sent, it is recorded in `sync_log` as `lineup_reminder_<member>_<season>_<type>_<week>`.
 - Windows where matchups are set and A/S is not in them are skipped. Windows with no matchups set yet still remind, with a note to ignore it if the team is not playing.
 - Preview against the real data for Dec. 21, 2026: Round 4 (matchups not set) and Regular Week 1 (A/S playing) would each remind, 3 hours before the lock.
+
+## Slice C: always-on alerts to both members (built 2026-12-19)
+- `notifyAlways` in `lib/notifyMember.js` sends collector job failures and recoveries, ESPN rate-limit alerts and roster injury changes to the shared `NTFY_TOPIC` and to every member's own topic, once per topic. No switches and no quiet hours apply. If the preferences cannot be read, the shared topic still gets it.
+- The shared topic stays in the list because the Supabase failover ("PC collector is down", "back online") posts to it directly from the database. Members should stay subscribed to it.
+- "Collector started" and the new-assignment push still go only to the shared topic.
+- Tests: `tests/notify-always.test.mjs` and the topic rule in `tests/notificationRules.test.mjs`.
