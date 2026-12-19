@@ -179,6 +179,13 @@ export default function LineupSelector({
     window.addEventListener("matchup-select-player-game", selectPlayerGame);
     return () => window.removeEventListener("matchup-select-player-game", selectPlayerGame);
   }, [centerId, forward1Id, forward2Id, guard1Id, guard2Id, t1Id, t2Id, allPlayers, lockedPlayerIds]);
+  // Tell the roster table which players and games are selected so it can color them.
+  useEffect(() => {
+    const selection = slots.filter(([, , playerId]) => playerId).map(([, label, playerId, , gameId]) => ({ playerId, slot: label, gameId: gameId || "" }));
+    window.__matchupSelection = selection;
+    window.dispatchEvent(new CustomEvent("matchup-lineup-selection", { detail: selection }));
+    return () => { window.__matchupSelection = []; window.dispatchEvent(new CustomEvent("matchup-lineup-selection", { detail: [] })); };
+  }, [centerId, forward1Id, forward2Id, guard1Id, guard2Id, t1Id, t2Id, centerGameId, forward1GameId, forward2GameId, guard1GameId, guard2GameId, t1GameId, t2GameId]);
   const getGameOptions = (playerId) => {
     if (!playerId) return [];
     return gameOptionsByPlayerId?.[playerId] || [];
@@ -215,7 +222,7 @@ export default function LineupSelector({
           ))}
         </select>
         <select
-          className="lineup-game-select"
+          className={`lineup-game-select${centerGameId ? " is-chosen" : ""}`}
           name="center_game_id"
           value={centerGameId}
           onChange={(event) => setCenterGameId(event.target.value)}
@@ -245,7 +252,7 @@ export default function LineupSelector({
           ))}
         </select>
         <select
-          className="lineup-game-select"
+          className={`lineup-game-select${forward1GameId ? " is-chosen" : ""}`}
           name="forward1_game_id"
           value={forward1GameId}
           onChange={(event) => setForward1GameId(event.target.value)}
@@ -275,7 +282,7 @@ export default function LineupSelector({
           ))}
         </select>
         <select
-          className="lineup-game-select"
+          className={`lineup-game-select${forward2GameId ? " is-chosen" : ""}`}
           name="forward2_game_id"
           value={forward2GameId}
           onChange={(event) => setForward2GameId(event.target.value)}
@@ -305,7 +312,7 @@ export default function LineupSelector({
           ))}
         </select>
         <select
-          className="lineup-game-select"
+          className={`lineup-game-select${guard1GameId ? " is-chosen" : ""}`}
           name="guard1_game_id"
           value={guard1GameId}
           onChange={(event) => setGuard1GameId(event.target.value)}
@@ -335,7 +342,7 @@ export default function LineupSelector({
           ))}
         </select>
         <select
-          className="lineup-game-select"
+          className={`lineup-game-select${guard2GameId ? " is-chosen" : ""}`}
           name="guard2_game_id"
           value={guard2GameId}
           onChange={(event) => setGuard2GameId(event.target.value)}
@@ -365,7 +372,7 @@ export default function LineupSelector({
           ))}
         </select>
         <select
-          className="lineup-game-select"
+          className={`lineup-game-select${t1GameId ? " is-chosen" : ""}`}
           name="t1_game_id"
           value={t1GameId}
           onChange={(event) => setT1GameId(event.target.value)}
@@ -395,7 +402,7 @@ export default function LineupSelector({
           ))}
         </select>
         <select
-          className="lineup-game-select"
+          className={`lineup-game-select${t2GameId ? " is-chosen" : ""}`}
           name="t2_game_id"
           value={t2GameId}
           onChange={(event) => setT2GameId(event.target.value)}

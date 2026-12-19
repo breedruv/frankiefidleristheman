@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 
 function PlayerGameHistory({ player, opponentOptions = [] }) {
   const [open, setOpen] = useState(false);
@@ -106,6 +106,15 @@ const formatNumber = (value, digits = 1) => {
 
 export default function RosterGroup({ title, rows, teamAbbrById, opponentOptionsByPlayerId = {}, gamesByPlayerId = {} }) {
   const [ppgMode, setPpgMode] = useState("season");
+  // Lineup editor selections: player id -> { slot, gameId } (empty gameId means Auto, the first game).
+  const [picked, setPicked] = useState({});
+  useEffect(() => {
+    const apply = (list) => setPicked(Object.fromEntries((list || []).map((item) => [String(item.playerId), { slot: item.slot, gameId: String(item.gameId || "") }])));
+    apply(window.__matchupSelection);
+    const onChange = (event) => apply(event.detail);
+    window.addEventListener("matchup-lineup-selection", onChange);
+    return () => window.removeEventListener("matchup-lineup-selection", onChange);
+  }, []);
   const ppgLabel = ppgMode === "last5" ? "PPG (Last 5)" : "PPG (Season)";
   const ppgValue = (player) => (ppgMode === "last5" ? player.last5_ppg : player.ppg);
   const medianValue = (player) =>
@@ -154,11 +163,12 @@ export default function RosterGroup({ title, rows, teamAbbrById, opponentOptions
           ) : (
             rows.map((player) => (
               <Fragment key={player.player_id}>
-              <tr>
+              <tr className={picked[String(player.player_id)] ? "is-picked" : undefined}>
                 <td>
                   <span className="matchup-roster-player">
                     {player.headshot ? <img src={player.headshot} alt="" loading="lazy" /> : <span className="matchup-roster-avatar" aria-hidden="true">{`${player.first_name?.[0] ?? ""}${player.last_name?.[0] ?? ""}`}</span>}
                     <strong>{`${player.first_name ?? ""} ${player.last_name ?? ""}`.trim()}</strong>
+                    {picked[String(player.player_id)] ? <small className="picked-slot">{picked[String(player.player_id)].slot}</small> : null}
                   </span>
                 </td>
                 <td>{player.team_abbr ?? teamAbbrById?.[player.team_id] ?? player.team_name ?? "--"}</td>
@@ -170,7 +180,9 @@ export default function RosterGroup({ title, rows, teamAbbrById, opponentOptions
                 <td className="roster-games-separator" aria-hidden="true"></td>
                 {Array.from({ length: maxGames }, (_, index) => {
                   const game = (gamesByPlayerId[player.player_id] || [])[index];
-                  return <td key={`${player.player_id}-window-game-${index}`} className="matchup-window-game-cell">{game ? <div className="matchup-window-game-content"><a className="matchup-window-game" href={`https://www.espn.com/mens-college-basketball/game/_/gameId/${game.game_id}`} target="_blank" rel="noopener noreferrer"><strong>{game.date_label}</strong><span>{game.home_away === "Away" ? `@${game.opponent}` : `vs ${game.opponent}`}</span>{game.opponent_defense_rank != null || game.opponent_defense_rating != null ? <small>{`Opponent KP D${game.opponent_defense_rank == null ? "" : ` #${game.opponent_defense_rank}`}${game.opponent_defense_rating == null ? "" : ` · ${Number(game.opponent_defense_rating).toFixed(1)}`}`}</small> : null}<small>{game.status || game.home_away || "ESPN game"}</small></a><button className="matchup-select-game" type="button" onClick={() => window.dispatchEvent(new CustomEvent("matchup-select-player-game", { detail: { playerId: player.player_id, gameId: game.game_id } }))}>Select</button></div> : <span className="empty-window-game">—</span>}</td>;
+                  const pick = picked[String(player.player_id)];
+                  const chosen = Boolean(game && pick && (pick.gameId ? pick.gameId === String(game.game_id) : index === 0));
+                  return <td key={`${player.player_id}-window-game-${index}`} className={`matchup-window-game-cell${chosen ? " is-chosen" : ""}`}>{game ? <div className="matchup-window-game-content"><a className="matchup-window-game" href={`https://www.espn.com/mens-college-basketball/game/_/gameId/${game.game_id}`} target="_blank" rel="noopener noreferrer"><strong>{game.date_label}</strong><span>{game.home_away === "Away" ? `@${game.opponent}` : `vs ${game.opponent}`}</span>{game.opponent_defense_rank != null || game.opponent_defense_rating != null ? <small>{`Opponent KP D${game.opponent_defense_rank == null ? "" : ` #${game.opponent_defense_rank}`}${game.opponent_defense_rating == null ? "" : ` · ${Number(game.opponent_defense_rating).toFixed(1)}`}`}</small> : null}<small>{game.status || game.home_away || "ESPN game"}</small></a><button className="matchup-select-game" type="button" onClick={() => window.dispatchEvent(new CustomEvent("matchup-select-player-game", { detail: { playerId: player.player_id, gameId: game.game_id } }))}>{chosen ? (pick.gameId ? "Selected" : "Auto") : "Select"}</button></div> : <span className="empty-window-game">—</span>}</td>;
                 })}
               </tr>
               <tr><td colSpan={detailColumnCount}><PlayerGameHistory player={player} opponentOptions={opponentOptionsByPlayerId[player.player_id] || []} /></td></tr>

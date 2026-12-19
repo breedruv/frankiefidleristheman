@@ -111,7 +111,7 @@ const memberActions = [
   ['app/admin/import/page.jsx', ['importCsv', 'previewCsv']],
   ['app/admin/weeks/page.jsx', ['addWeeks', 'deleteWeek', 'upsertMatchup', 'deleteMatchup', 'seed2026Schedule']],
   ['app/admin/weeks/resultsActions.js', ['setResultOverride', 'confirmResultsWindow']],
-  ['app/matchup/page.jsx', ['saveLineup']]
+  ['app/matchup/page.jsx', ['saveLineup', 'copyProposalToTeam']]
 ];
 
 for (const [file, names] of memberActions) {
@@ -128,6 +128,7 @@ for (const [file, names] of memberActions) {
         '../../components/CsvTemplateDownloads': {},
         '../components/RosterGroup': {},
         '../components/LineupSelector': {},
+        '../components/CopyProposalButton': {},
         './ResultsSection': {},
         '../../../lib/fantasyCsv': { FANTASY_CSV_TABLES: [] },
         '../../../lib/auth': { currentMember },
