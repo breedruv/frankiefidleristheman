@@ -42,3 +42,4 @@ Open: a narrower, insert-only key for the ML PC instead of the service-role key.
 - `lib/projections.mjs` (latest run per player and game; tests in `tests/projections.test.mjs`) and the Matchup page: each roster game cell shows "Proj N pts" and the lineup game dropdown adds the same, only when a projection exists. A missing table or no rows shows nothing.
 - CSV columns: `player_id,game_id,projected_pts,model_version,run_at` (`run_at` optional, UTC when no zone is given).
 - Open: how the model's output identifies games (game id here; a date plus team mapping would need a small step on the ML PC).
+- `python/export_projection_targets.py` (read-only export of the player and game ids to project; tests in `tests/test_export_projection_targets.py`) and `docs/ml-handoff.md` (the steps to run on the ML PC).
