@@ -151,7 +151,7 @@ export default function LineupSelector({
       const player = allPlayers.find((row) => String(row.player_id) === playerId);
       if (!player || !gameId) return;
       if (lockedSet.has(playerId)) {
-        setAddMessage("That player is locked because their game has started.");
+        setAddMessage("Lineups are locked for this window.");
         return;
       }
       const currentSlot = slots.find(([, , value]) => value === playerId);
