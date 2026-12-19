@@ -63,6 +63,8 @@ async function saveLineup(formData) {
   // 1:00 PM ET lock on the window's start date, enforced here for everyone (not only in the browser).
   const { data: lockWeek, error: lockWeekError } = await supabase.from("fantasy_weeks").select("start_date").eq("season", season).eq("season_type", seasonType).eq("week", week).maybeSingle();
   if (lockWeekError) back("1");
+  // An unknown window has no lock time, so it is refused rather than saved unlocked.
+  if (!lockWeek?.start_date) back("week");
   if (isLineupLocked(lockWeek?.start_date)) back("locked");
 
   const lineup = {
@@ -410,7 +412,7 @@ export default async function MatchupPage({ searchParams }) {
             ) : null}
             {resolvedSearchParams?.save_error ? (
               <p className="lineup-locked" role="alert">{{
-                incomplete: "Not saved: fill all seven slots (C, F, F, G, G, T1, T2). ",
+                incomplete: "Not saved: fill all seven slots (C, F, F, G, G, T1, T2).",
                 locked: "Not saved: this window's lineups locked at 1:00 PM ET on its first day.",
                 duplicate: "Not saved: each player can fill only one slot.",
                 team: "Not saved: the A/S fantasy team is missing from fantasy_teams.",

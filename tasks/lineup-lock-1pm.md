@@ -34,3 +34,10 @@ Builder: Claude. Plan check and reviewer: Codex. Status: built on branch `lineup
 ## Still to check (Codex plan check)
 - Both save modes (`team` and `proposal`) are blocked after the lock. Confirm the proposal block is wanted, since proposals are personal drafts.
 - The importer and Admin keep working after the lock.
+
+## Review findings (2026-12-18, qa-reviewer trial) and fixes
+1. A save for a week missing from `fantasy_weeks` was not refused. Fixed on `lineup-lock-fix`: it goes back with "week".
+2. The rule is the window's start date, not the first tip-off. Andrew confirmed the start date; wording fixed in `AGENTS.md`.
+3. Proposals are blocked after the lock as well (Andrew's answer: the lock blocks everyone). Importer and Admin after the lock are still untested.
+4. Trailing space in the "incomplete" message fixed.
+Not covered: no automated test of the `saveLineup` Server Action itself (it is inline in `page.jsx`); the lock functions are tested in `tests/lineupLock.test.mjs`.
