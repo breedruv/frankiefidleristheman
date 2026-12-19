@@ -52,3 +52,9 @@ On/off per category, priority (urgent, normal, quiet), quiet hours, and a "send 
 - Content: today's roster games with tip times in the member's time zone (`*` marks this week's starters), roster injuries, and whether the collector heartbeat is fresh.
 - Needs the collector restarted on this code, and each member's topic created on the Notifications page.
 - Open: a per-member digest time (fixed at 8:00 AM local for now).
+
+## Slice B2: lineup reminder (built 2026-12-19, branch `lineup-reminder`, local only)
+- `lib/lineupReminder.mjs` (pure), `lib/reminderData.js`, and a `lineup-reminder` job in `scripts/collector.mjs`, checked every 10 minutes.
+- From 8:00 AM ET until the 1:00 PM ET lock on a window's first day (`fantasy_weeks.start_date`), each member with a topic and the switch on gets one reminder per window if the A/S team lineup is missing or incomplete. Default priority urgent, so quiet hours do not hold it back. Once sent, it is recorded in `sync_log` as `lineup_reminder_<member>_<season>_<type>_<week>`.
+- Windows where matchups are set and A/S is not in them are skipped. Windows with no matchups set yet still remind, with a note to ignore it if the team is not playing.
+- Preview against the real data for Dec. 21, 2026: Round 4 (matchups not set) and Regular Week 1 (A/S playing) would each remind, 3 hours before the lock.
