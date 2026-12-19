@@ -3,13 +3,13 @@
 Rule: one **Current task** at a time. New ideas go to **Later**, not into the current task. If something time-sensitive interrupts: commit work in progress to its feature branch with a `WIP:` message, add a line under **Paused** (reason + exact next step), do the urgent task on its own branch, then resume the paused task before anything new.
 
 ## Current task
-1. **1:00 PM lineup lock** (BUILT on branch `lineup-lock-1pm`, awaiting Codex review and merge approval) (Matchup page currently locks each player 1 hour before tip). Must be done before the Dec. 21, 2026 window locks. Done when: lock is 1:00 PM ET on the window's first tip-off day, admin updates after lock still work, tests and build pass. See `AGENTS.md` (Lineups).
+1. **1:00 PM lineup lock** (BUILT and merged into `main` 2026-12-18, not pushed; Codex review still to do) (Matchup page currently locks each player 1 hour before tip). Must be done before the Dec. 21, 2026 window locks. Done when: lock is 1:00 PM ET on the window's first tip-off day, admin updates after lock still work, tests and build pass. See `AGENTS.md` (Lineups).
 
 ## Paused
 (none)
 
 ## Next, in order
-2. **Collector PC update** and correction of stored 2027 game dates that were saved as UTC days (`docs/collector.md`).
+2. **Collector PC update** (`docs/collector.md`) and **game-date sync** (`tasks/game-date-sync.md`). The stored dates are corrected (2026-12-18); remaining: the collector copy and the database triggers.
 3. **Claude agents** (`tasks/agents.md`): `frontend`, `backend`, `qa-reviewer` first.
 4. **Projections on /matchup** (`tasks/projections-matchup.md`): table, CSV import, AS-only display.
 5. **Notification center** (`tasks/notification-center.md`): Andrew and Sam only.
