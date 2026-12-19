@@ -3,7 +3,9 @@
 Rule: one **Current task** at a time. New ideas go to **Later**, not into the current task. If something time-sensitive interrupts: commit work in progress to its feature branch with a `WIP:` message, add a line under **Paused** (reason + exact next step), do the urgent task on its own branch, then resume the paused task before anything new.
 
 ## Current task
-**Notification center, slice B** (`tasks/notification-center.md`): the daily digest, then the lineup reminder. Slice A (settings page, table, test button) is merged; the table is live in Supabase. Done when: the digest reaches a member through their own topic and respects their settings.
+**Commissioner lock on the Matchup page** (`tasks/commissioner-lock-matchup.md`): plan written, waiting for Andrew's approval and the Codex plan check. Done when: a window locked on `/commissioner` refuses team-lineup saves on `/matchup`, the editor shows why, and the tests pass.
+
+Just finished: notification center slices A, B and C (digest, lineup reminder, always-on alerts), projections table and display, access and security audit pass 1, home and `/matchup` page reviews, `audit-fixes-1` (merged and pushed).
 
 Done 2026-12-19: 1:00 PM lineup lock; game-date sync (triggers live, 0 mismatches); Claude agents; Matchup page fixes; ops channel; collector PC updated and running from a git clone (report on `collector-ops`).
 
