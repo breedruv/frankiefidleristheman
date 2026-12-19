@@ -1,6 +1,6 @@
 @echo off
 rem Keeps the collector running on the 24/7 PC: restarts it a minute after any exit and appends output to logs\collector.log.
-rem Started by the "FFI Collector" scheduled task (docs/collector.md). paths.cmd (written by collector\setup.ps1) pins node/python.
+rem Started by the "FFI Collector" scheduled task (docs/collector.md). paths.cmd (written by scripts\setup-collector-clone.ps1 or collector\setup.ps1) pins node, python and git.
 cd /d "%~dp0.."
 if exist scripts\paths.cmd call scripts\paths.cmd
 if not defined NODE_EXE set "NODE_EXE=node"

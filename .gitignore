@@ -19,3 +19,4 @@ logs/
 
 # Saved KenPom pages (python/kenpom_save.py)
 data/kenpom/
+scripts/paths.cmd
