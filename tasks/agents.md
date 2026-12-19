@@ -11,6 +11,7 @@ Project agents in `.claude/agents/`, matching the Codex ones in `.codex/agents/`
 | `frontend` | UI work, following `docs/season.md` and the access rules in `AGENTS.md` | Yes, only files assigned to it |
 | `backend` | Data, Supabase, ingest, scoring rules | Read-only unless assigned a task |
 | `qa-reviewer` | Correctness, security, access control, tests | No. Never reviews code its own tool wrote |
+| `collector` | Operator on the 24/7 PC: data gathering, health, notifications, model runs | Config only |
 | `draft` (later) | `docs/draft.md`, `docs/draft-workspace.md` | Yes, scoped |
 | `roster` (later) | Trades, lineups, injuries, player stats | Yes, scoped |
 
