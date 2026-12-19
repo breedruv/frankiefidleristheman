@@ -18,6 +18,8 @@ const { MEMBERS } = await import("../lib/notificationRules.mjs");
 const { loadSettings, notifyMember } = await import("../lib/notifyMember.js");
 const { digestDue, buildDigest } = await import("../lib/digest.mjs");
 const { loadDigestData } = await import("../lib/digestData.js");
+const { reminderOpen, buildReminder } = await import("../lib/lineupReminder.mjs");
+const { windowsStartingToday, ourWindow } = await import("../lib/reminderData.js");
 const { assignmentsFromListing, newAssignments, inboxMessage } = await import("../lib/opsInbox.mjs");
 
 const MINUTE = 60 * 1000;
@@ -25,6 +27,7 @@ const LIVE_INTERVAL_MS = 5 * MINUTE;
 const HEARTBEAT_MS = 5 * MINUTE;
 const INBOX_MS = 15 * MINUTE;
 const DIGEST_CHECK_MS = 10 * MINUTE;
+const REMINDER_CHECK_MS = 10 * MINUTE;
 const RETRY_MS = 30 * MINUTE;
 const TIPS_CACHE_MS = 15 * MINUTE;
 const STATS_HOUR = 4; // ET; late West Coast games are final by then
@@ -35,7 +38,7 @@ const args = process.argv.slice(2);
 const allGames = args.includes("--all-games") || process.env.COLLECTOR_ALL_GAMES === "true";
 const once = args.includes("--once");
 const python = process.env.PYTHON || "python";
-const state = { lastDigestCheck: 0, lastInbox: 0, lastLive: 0, lastHeartbeat: 0, failing: new Set(), retryAt: new Map(), alerted: new Set(), tips: { at: 0, value: [] } };
+const state = { lastReminderCheck: 0, lastDigestCheck: 0, lastInbox: 0, lastLive: 0, lastHeartbeat: 0, failing: new Set(), retryAt: new Map(), alerted: new Set(), tips: { at: 0, value: [] } };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, Math.max(ms, 0)));
 const log = (message) => console.log(`${new Date().toLocaleString()} ${message}`);
@@ -156,6 +159,29 @@ async function dailyDigest(now) {
   }
 }
 
+// Lineup reminder: from 8 AM ET until the 1 PM ET lock on a window's first day, tell each member (once per window)
+// if the A/S team lineup is missing or incomplete. Urgent by default, so quiet hours do not hold it back.
+async function lineupReminder(now) {
+  if (now.getTime() - state.lastReminderCheck < REMINDER_CHECK_MS) return;
+  state.lastReminderCheck = now.getTime();
+  for (const window of await windowsStartingToday(now)) {
+    if (!reminderOpen(window.start_date, now)) continue;
+    const reminder = buildReminder({ label: window.label, week: window.week, startDate: window.start_date, ...(await ourWindow(window)) }, now);
+    if (!reminder) continue; // lineup is complete
+    for (const member of MEMBERS) {
+      const settings = await loadSettings(member);
+      if (!settings.ntfy_topic || !settings.categories.lineup_reminder.on) continue;
+      const job = `lineup_reminder_${member}_${window.season}_${window.season_type}_${window.week}`;
+      if (await lastRun(job)) continue;
+      const result = await notifyMember(member, "lineup_reminder", reminder.title, reminder.message, { tags: ["alarm_clock"], now });
+      if (!result.sent) throw new Error(`lineup reminder for ${member} was not delivered`);
+      const { error } = await supabase.from("sync_log").upsert({ run_type: job, last_run_at: now.toISOString(), details: "{}" }, { onConflict: "run_type" });
+      if (error) throw new Error(`sync_log ${job}: ${error.message}`);
+      log(`lineup reminder sent to ${member} for ${window.label}`);
+    }
+  }
+}
+
 // Assignments from the dev PC: fetch origin/main (never merges or changes files) and push a ntfy
 // message when ops/assignments/ has a file we have not announced yet. Skipped when this folder is not a git clone.
 const execFileAsync = promisify(execFile);
@@ -183,6 +209,7 @@ do {
   await track("live", () => live(now));
   await track("ops-inbox", () => opsInbox(now));
   await track("digest", () => dailyDigest(now));
+  await track("lineup-reminder", () => lineupReminder(now));
   await daily("stats", STATS_HOUR, now, () => runPython(["stats", "--since", sinceIso(now, 3)]));
   // Shot maps for games finalized by live scoring (the stats backstop skips games that already have box scores).
   await daily("shots", STATS_HOUR, now, () => runPython(["shots", "--since", sinceIso(now, 3)]));
