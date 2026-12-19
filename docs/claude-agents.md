@@ -11,6 +11,8 @@ The main Claude session is the **manager**. It owns requirements, the task file 
 | `backend` | Trace data flow and design the smallest safe data change | No |
 | `qa-reviewer` | Review a finished change independently | No |
 
+The `collector` agent is different: it runs in its own session on the 24/7 PC (`docs/collector.md`, "The collector agent"), not under the manager.
+
 Rules for the manager:
 - One writer per set of files at a time. Do not run two editing agents on overlapping files.
 - Agents are used on request or when the plan calls for them (plan, build, review as in `AGENTS.md`). The `qa-reviewer` reviews code the builder wrote, never its own. For high-stakes work (scoring, lineups, access control, database changes), Codex also reviews.

@@ -70,3 +70,6 @@ Test the failover: stop the task, wait 15–20 minutes, and confirm the push arr
 - `logs\collector.log` on the 24/7 PC
 - `sync_log` rows: `collector_heartbeat`, `live_stats`, `stats`, `schedule`, `injuries`, `collector_failover`
 - `npm run live:report [YYYY-MM-DD]` for ESPN request counts and failures by source (`pc`, `failover`)
+
+## The collector agent (Claude Code on the 24/7 PC)
+`.claude/agents/collector.md` defines the operator role: gather data, keep the jobs healthy, send notifications, and later run the model predictions. It does not change the app (rules in the file). On the 24/7 PC, open the repo folder (directly, or through the VS Code tunnel) and run `claude --agent collector`; if that flag is unavailable, start Claude Code and say "act as the collector agent in .claude/agents/collector.md". Update with `git pull` first so the PC has the latest agent file. Dev PC sessions plan and build; the 24/7 PC session only operates.
