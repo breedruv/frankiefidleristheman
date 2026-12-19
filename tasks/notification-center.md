@@ -1,36 +1,46 @@
 # Notification center
 
-Builder: Claude. Reviewer: Codex. Status: plan, not approved.
+Builder: Claude. Plan check: Codex. Reviewer: qa-reviewer agent. Status: slice A (foundation) built on branch `notification-center` (2026-12-19); SQL applied to Supabase 2026-12-19 through the Supabase connection (table, server-only policy, public grants revoked); slices B and C still to build.
 
 ## Decisions (Andrew)
 - Only the Andrew and Sam member accounts. Not for other league members yet (revisit when the site opens to everyone drafting and submitting rosters).
 - A members-only settings page; preferences live in Supabase; the collector reads them before sending. No access through `/commissioner` PIN.
 - Each person has their own ntfy topic, stored per person, never shown to signed-out visitors.
-- Job-failure alerts and the heartbeat cannot be turned off. Existing failure alerts keep going to Andrew's topic.
+- Job-failure alerts and the heartbeat cannot be turned off.
+
+## What the code does today (facts)
+- `lib/notify.js` posts to ntfy with one topic from the `NTFY_TOPIC` environment variable. Used by `scripts/collector.mjs` for: job failures and recoveries, ESPN rate limits, roster injury changes, "Collector started", and the new assignment inbox.
+- Members come from `lib/auth.js` `currentMember()` (`Andrew` or `Sam`). Server code reads and writes Supabase with the service role; tables that only the server touches use a `server_only` policy for `service_role` (pattern: `db/matchup-proposals.sql`). The new table follows it and the Server Actions enforce "own row only".
+- Result freezing and member overrides live in `lib/matchupResults.mjs` and `app/admin/weeks/resultsActions.js` (slice A of `tasks/matchup-results.md`). The "result decided" and "needs review" triggers depend on that code, and on slices B and C for tournament and standings events.
 
 ## Categories (each can be switched on or off)
-1. Lineup reminder: missing lineup, morning of the 1:00 PM ET lock.
+1. Lineup reminder: a missing lineup for the current window, the morning of the 1:00 PM ET lock.
 2. Result needing review: a matchup frozen as "needs review", or tied through T2 (urgent).
 3. Result decided: a matchup advances or finishes (normal).
-4. Model run: failure, or projections older than 36 hours.
+4. Model run: a failure, or projections older than 36 hours. Waits for the ML handoff.
 5. Daily digest: today's roster games, injuries, heartbeat.
+Always on, not switchable: job failures and recoveries, ESPN rate limits, collector heartbeat, roster injury changes stay as they are today.
 
 ## Per-person settings
 On/off per category, priority (urgent, normal, quiet), quiet hours, and a "send me a test" button.
 
+## Slices (one at a time)
+- **Slice A, foundation:** table `notification_preferences` (member name, ntfy topic, category settings, quiet hours; server-only policy), page `/admin/notifications` (member only), Server Actions (save, send test), and `lib/notifyMembers.mjs`: pure rules (is a category on, which priority, inside quiet hours) plus the send. Tests: rules, quiet hours, own-row-only access, signed-out refused (extend `tests/commissioner-authorization.test.mjs`).
+- **Slice B, collector triggers, in this order:** daily digest, lineup reminder, then (when their sources exist) result needs review, result decided, model run. Each trigger reads preferences before sending.
+- **Slice C:** route the always-on alerts (failures, heartbeat, injuries) through the same sender so both members get them; they ignore the switches.
+
 ## Success
-- Changing a setting changes what the next collector run sends to that person.
+- Changing a setting changes what the next send does for that person only.
 - A test notification reaches only the person who pressed the button.
-- Failure alerts and heartbeat ignore the switches.
+- Always-on alerts ignore the switches and quiet hours.
+- Nothing shows another member's topic.
 
-## Steps
-1. Migration: `notification_preferences` (member name, ntfy topic, category settings, quiet hours). Row-level access: a member reads and writes only their own row.
-2. Settings page and Server Actions with the member check (no PIN).
-3. Collector: send through one shared helper that reads preferences, applies quiet hours and priority.
-4. Add each category's trigger, one at a time.
-5. Tests: preference lookup, quiet hours, forced alerts, access control.
-6. Docs: `docs/collector.md`, `docs/season.md`.
+## Andrew's answers (2026-12-19)
+1. Topic: the page creates a long random one per member (shown only to them), or they paste one they already use.
+2. Urgent ignores quiet hours. Quiet hours follow each member's own local time zone (detected from their device, adjustable). Non-urgent notifications inside quiet hours are delivered silently (ntfy priority 1), not dropped.
+3. Always-on alerts go to both members, each on their own topic, de-duplicated; `NTFY_TOPIC` stays as the fallback.
+4. Page: `/admin/notifications`, listed in the main navigation bar for now.
+5. Slice order as above.
 
-## Open questions
-- Quiet hours: do urgent items bypass them? (Suggestion: yes.)
-- Time zone for quiet hours (suggestion: Eastern).
+## Slice A: what was built
+`db/notification-preferences.sql`, `lib/notificationRules.mjs` (rules), `lib/notifyMember.js` (send to one member; `notify` takes an optional `topic`), `app/admin/notifications/` (page, actions, time zone field), a "Notifications" link in the nav, tests `tests/notificationRules.test.mjs`, `tests/notification-actions.test.mjs` and entries in the access test. Run `db/notification-preferences.sql` in the Supabase SQL editor before using the page.
