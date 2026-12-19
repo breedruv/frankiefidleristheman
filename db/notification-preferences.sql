@@ -16,3 +16,4 @@ DROP POLICY IF EXISTS notification_preferences_server_only ON notification_prefe
 CREATE POLICY notification_preferences_server_only ON notification_preferences
   FOR ALL TO service_role USING (true) WITH CHECK (true);
 GRANT ALL ON notification_preferences TO service_role;
+REVOKE ALL ON notification_preferences FROM anon, authenticated; -- Supabase grants these by default; the topic is secret

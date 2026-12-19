@@ -1,6 +1,6 @@
 # Notification center
 
-Builder: Claude. Plan check: Codex. Reviewer: qa-reviewer agent. Status: slice A (foundation) built on branch `notification-center` (2026-12-19); SQL not yet run in Supabase; slices B and C still to build.
+Builder: Claude. Plan check: Codex. Reviewer: qa-reviewer agent. Status: slice A (foundation) built on branch `notification-center` (2026-12-19); SQL applied to Supabase 2026-12-19 through the Supabase connection (table, server-only policy, public grants revoked); slices B and C still to build.
 
 ## Decisions (Andrew)
 - Only the Andrew and Sam member accounts. Not for other league members yet (revisit when the site opens to everyone drafting and submitting rosters).
