@@ -8,6 +8,7 @@
 | Live stats | Every 5 min from 5 min before the first relevant tip until all are final | `refreshLiveStats` (source `pc`); lineup games, or every scheduled game with `COLLECTOR_ALL_GAMES=true` |
 | Final-stats backstop | Daily, 4am ET | `espn_ingest.py stats --since <3 days ago>`; only games missing stats |
 | Schedule refresh | Daily, 5am ET | `espn_ingest.py schedule` (tip-time changes, postponements) |
+| Assignment inbox | Every 15 min (git clone only) | `git fetch origin main`; one ntfy push per new file in `ops/assignments/`. Never merges or edits files |
 | Injuries | Daily 10am ET, plus hourly on days Andrew/Sam's roster plays until the last tip | Rotowire injury table → `player_injuries` for Andrew/Sam's roster |
 
 Alerts go to ntfy: a job's first failure and its recovery, ESPN rate limits (once per day), and injury changes for the roster (starters get max priority). Missed daily jobs run as soon as the PC is back, and a failed one retries after 30 minutes.
@@ -73,3 +74,6 @@ Test the failover: stop the task, wait 15–20 minutes, and confirm the push arr
 
 ## The collector agent (Claude Code on the 24/7 PC)
 `.claude/agents/collector.md` defines the operator role: gather data, keep the jobs healthy, send notifications, and later run the model predictions. It does not change the app (rules in the file). On the 24/7 PC, open the repo folder (directly, or through the VS Code tunnel) and run `claude --agent collector`; if that flag is unavailable, start Claude Code and say "act as the collector agent in .claude/agents/collector.md". Update with `git pull` first so the PC has the latest agent file. Dev PC sessions plan and build; the 24/7 PC session only operates.
+
+## Assignments and reports
+The dev PC and the 24/7 PC trade work through git instead of copy and paste: assignments are files in `ops/assignments/` on `main`; reports go to `ops/reports/` on the `collector-ops` branch. Full rules and formats: `ops/README.md`. The inbox job needs the 24/7 PC to run from a git clone (not an unzipped package); without `.git` it skips silently. The collector agent may push only report files to `collector-ops`.
