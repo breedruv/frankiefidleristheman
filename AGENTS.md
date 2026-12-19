@@ -13,6 +13,7 @@ Next.js web app for Andrew and Sam's shared fantasy college basketball team in a
 | Accounts, sign-in and draft implementation | `docs/draft-workspace.md` |
 | Exhibition games (finished for 2026) | `docs/exhibitions.md` |
 | Codex agents and workflow | `docs/codex.md` |
+| Claude agents and brief templates | `docs/claude-agents.md` |
 
 ## Commands
 - `npm test`: JavaScript tests (database suites skip). `npm run test:db`: the same plus the database suites, against the local disposable PostgreSQL (`docs/season.md`, Database tests). `npm run test:py`: Python tests.
