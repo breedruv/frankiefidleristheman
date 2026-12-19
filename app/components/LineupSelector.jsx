@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { positionWarnings } from "../../lib/lineupWarnings.mjs";
 
 const getLabel = (player, teamAbbrById) => {
   const name = `${player.first_name ?? ""} ${player.last_name ?? ""}`.trim();
@@ -92,6 +93,18 @@ export default function LineupSelector({
     ["t1_id", "T1", t1Id, setT1Id, t1GameId, setT1GameId],
     ["t2_id", "T2", t2Id, setT2Id, t2GameId, setT2GameId]
   ];
+  const positionById = useMemo(
+    () => new Map(allPlayers.map((player) => [String(player.player_id), player.player_position])),
+    [allPlayers]
+  );
+  const warnings = positionWarnings(
+    slots.map(([, label, value]) => ({ label, playerId: value })),
+    positionById
+  );
+  const playerName = (id) => {
+    const player = allPlayers.find((row) => String(row.player_id) === String(id));
+    return player ? `${player.first_name ?? ""} ${player.last_name ?? ""}`.trim() : "That player";
+  };
   const setSelection = (slotName, nextValue) => {
     const destination = slots.find(([name]) => name === slotName);
     if (!destination) return;
@@ -193,6 +206,15 @@ export default function LineupSelector({
 
   return (
     <div className="lineup-grid">
+      {warnings.length ? (
+        <div className="lineup-warning" role="alert">
+          {warnings.map((warning) => (
+            <p key={warning.slot}>
+              {playerName(warning.playerId)} was drafted as a {warning.found} but is in the {warning.slot} slot. Starters must be drafted at the slot's position; the commissioner page will not accept this lineup.
+            </p>
+          ))}
+        </div>
+      ) : null}
       <div className="lineup-quick-add">
         <label htmlFor="lineup-quick-add-player">Add a player to the next available slot</label>
         <div>

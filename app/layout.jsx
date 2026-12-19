@@ -5,7 +5,8 @@ import AccountMenu from "./components/AccountMenu";
 import CompleteMagicLink from "./components/CompleteMagicLink";
 import PositionRosterNav from "./components/PositionRosterNav";
 import { getDraftState } from "../lib/draftState";
-import { getPlayerSummaries } from "../lib/queries";
+import { getFantasyTeams, getPlayerSummaries } from "../lib/queries";
+import { currentTeamPicks } from "../lib/teamRoster";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export default async function RootLayout({ children }) {
   if (member) {
     try {
       const state = await getDraftState();
-      const picks = state.picks.filter((pick) => pick.team_code === "AS").sort((a, b) => a.pick_number - b.pick_number);
+      const picks = (await currentTeamPicks({ picks: state.picks, teams: await getFantasyTeams(), teamCode: "AS" })).sort((a, b) => a.pick_number - b.pick_number);
       const summaries = await getPlayerSummaries(picks.map((pick) => pick.player_id));
       const nameById = new Map(summaries.map((player) => [Number(player.player_id), `${player.first_name || ""} ${player.last_name || ""}`.trim()]));
       rosterNavPlayers = picks.map((pick) => ({ player_id: pick.player_id, player_position: pick.drafted_position, pickNumber: pick.pick_number, label: nameById.get(Number(pick.player_id)) || `Player ${pick.player_id}` }));

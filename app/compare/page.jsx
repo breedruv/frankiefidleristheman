@@ -1,6 +1,7 @@
 import { getPlayerOptions, getPlayerSummaries } from "../../lib/queries";
 import { getDraftRosterPool } from "../../lib/draftRoster";
 import PlayerSearch from "./PlayerSearch";
+import { requireMember } from "../../lib/requireMember";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,7 @@ const formatNumber = (value, digits = 1) => {
 };
 
 export default async function ComparePage({ searchParams }) {
+  await requireMember();
   searchParams = await searchParams;
   const options = await getPlayerOptions(200);
 

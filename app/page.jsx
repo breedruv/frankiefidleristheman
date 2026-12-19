@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { currentMember } from "../lib/auth";
 import { getDraftState } from "../lib/draftState";
+import { currentTeamPicks } from "../lib/teamRoster";
 import { getFantasyMatchups, getFantasyTeams, getFantasyWeekOptions, getPlayerHeadshots, getPlayerStatAverages, getPlayerSummaries } from "../lib/queries";
 import { resolveDashboardMatchup } from "../lib/dashboardMatchup.mjs";
 import { buildOpeningTournamentMatchups, buildRegularSeasonMatchups } from "../lib/regularSeasonSchedule.mjs";
@@ -86,7 +87,7 @@ export default async function HomePage({ searchParams }) {
     console.warn("Home dashboard data is unavailable", error.message);
   }
   const ourTeam = teams.find((team) => team.short_code === "AS");
-  const roster = draftState.picks.filter((pick) => pick.team_code === "AS");
+  const roster = await currentTeamPicks({ picks: draftState.picks, teams, teamCode: "AS" });
   let rosterPlayers = [];
   try {
     const [summaries, seasonStats, priorStats, headshots] = await Promise.all([

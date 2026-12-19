@@ -79,17 +79,13 @@ for (const [file, method, body] of privateHandlers) {
   }
 }
 
-test('a commissioner cookie cannot authorize either secret-only collection endpoint', async () => {
+test('a commissioner cookie cannot authorize the secret-only collection endpoint', async () => {
   let touched = 0;
   const cron = loadModule('app/api/cron/live-stats/route.js', {
     'node:crypto': { timingSafeEqual },
     '../../../../lib/liveStats': { refreshLiveStats: async () => { touched++; } }
   }, { CRON_SECRET: 'different-collector-secret' });
-  const sync = loadModule('app/api/sync/live-stats/route.js', {
-    '../../../../lib/supabase': { hasSupabase: true, supabase: { from: () => { touched++; } } }
-  }, { LIVE_SYNC_TOKEN: 'different-sync-secret' });
   assert.equal((await cron.GET(new Request('http://localhost/api/cron/live-stats', { headers: { cookie } }))).status, 401);
-  assert.equal((await sync.POST(new Request('http://localhost/api/sync/live-stats', { method: 'POST', headers: { cookie } }))).status, 401);
   assert.equal(touched, 0);
 });
 
@@ -138,6 +134,7 @@ for (const [file, names] of memberActions) {
         '../../../lib/queries': boundary,
         '../../lib/queries': boundary,
         '../../lib/draftState': boundary,
+        '../../lib/teamRoster': { currentTeamPicks: async () => [], easternToday: () => '2026-12-19' },
         '../../../lib/supabase': { hasSupabase: true, supabase: boundary },
         '../../lib/supabase': { hasSupabase: true, supabase: boundary }
       };

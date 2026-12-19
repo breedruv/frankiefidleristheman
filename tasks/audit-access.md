@@ -85,3 +85,11 @@ Supabase Auth settings (public signup, redirect URLs, email templates); Vercel e
 3. M1 plus tests: shared member-only layout for private pages.
 4. The REVOKE migration (L13), L3, L2, L1, L4-L6.
 5. L8 (policy decision), L9, L10, L11.
+
+## Fixed on branch `audit-fixes-1` (local only, not merged)
+- Trade-aware roster (`lib/teamRoster.js`, `picksForTeam` in `lib/effectiveRoster.mjs`) used by `/matchup`, home and the Players nav (page reviews, H1/#1).
+- Drafted-position warning on `/matchup` (`lib/lineupWarnings.mjs`, matchup review M1). The server still does not warn; only the client does.
+- M1: `requireMember()` on compare, player pages, roster, picks, admin/draft, design-preview (`tests/privatePages.test.mjs`).
+- L1: unreachable `/api/sync/live-stats` deleted. L4: `/api/live-stats` returns only five fields (`lib/publicLiveStatus.mjs`). L6: `X-Frame-Options` and `frame-ancestors 'none'` in `proxy.js`.
+- H1/L13: `db/revoke-public-grants.sql` written, NOT applied (needs Andrew's approval).
+- Not fixed: M2 (commissioner lock vs Matchup page; needs a plan), M3, L2, L3, L5, L7-L12, matchup M2-M4 and the home page items 2-5, 7.

@@ -18,6 +18,7 @@ import LineupSelector from "../components/LineupSelector";
 import { currentMember } from "../../lib/auth";
 import { chooseCurrentMatchup } from "../../lib/currentMatchup.mjs";
 import { getDraftState } from "../../lib/draftState";
+import { currentTeamPicks, easternToday } from "../../lib/teamRoster";
 import { isLineupLocked, lockLabel } from "../../lib/lineupLock.mjs";
 import CopyProposalButton from "../components/CopyProposalButton";
 import { latestProjections, projectionLabel } from "../../lib/projections.mjs";
@@ -217,7 +218,12 @@ export default async function MatchupPage({ searchParams }) {
     : null;
 
   const draftState = await getDraftState();
-  const teamPicks = draftState.picks.filter((pick) => normalizeTeam(pick.team_code) === "AS");
+  const teamPicks = await currentTeamPicks({
+    picks: draftState.picks,
+    teams: fantasyTeams,
+    teamCode: "AS",
+    asOf: selectedWeek?.end_date ?? easternToday()
+  });
   const playerIds = [...new Set(teamPicks.map((pick) => Number(pick.player_id)).filter(Number.isInteger))];
   const [storedRoster, playerSummaries, seasonStats, identityResult, teamRatings] = playerIds.length
     ? await Promise.all([
