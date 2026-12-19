@@ -19,6 +19,7 @@ import { currentMember } from "../../lib/auth";
 import { chooseCurrentMatchup } from "../../lib/currentMatchup.mjs";
 import { getDraftState } from "../../lib/draftState";
 import { isLineupLocked, lockLabel } from "../../lib/lineupLock.mjs";
+import CopyProposalButton from "../components/CopyProposalButton";
 
 async function saveLineup(formData) {
   "use server";
@@ -106,6 +107,35 @@ async function saveLineup(formData) {
   revalidatePath("/");
   if (lineupMode === "team") revalidatePath("/scoreboard");
   redirect(`/matchup?season=${season}&season_type=${seasonType}&week=${week}&view=${lineupMode}&saved=1`);
+}
+
+async function copyProposalToTeam(formData) {
+  "use server";
+  if (!hasSupabase || !supabase) return;
+  const member = await currentMember();
+  if (!member) return;
+  const season = Number(formData.get("season"));
+  const seasonType = formData.get("season_type")?.toString() || "regular";
+  const week = Number(formData.get("week"));
+  const fantasyTeamId = Number(formData.get("fantasy_team_id"));
+  const back = (error) => redirect(`/matchup?season=${season}&season_type=${seasonType}&week=${week}&view=proposal&save_error=${error}`);
+  if (!season || !week || !fantasyTeamId) back("week");
+  // Same 1:00 PM ET lock as a normal save.
+  const { data: lockWeek, error: lockWeekError } = await supabase.from("fantasy_weeks").select("start_date").eq("season", season).eq("season_type", seasonType).eq("week", week).maybeSingle();
+  if (lockWeekError) back("1");
+  if (!lockWeek?.start_date) back("week");
+  if (isLineupLocked(lockWeek.start_date)) back("locked");
+  const { data: proposal, error: proposalError } = await supabase.from("fantasy_lineup_proposals").select("*").eq("season", season).eq("season_type", seasonType).eq("week", week).eq("member_name", member).maybeSingle();
+  if (proposalError) back("1");
+  if (!proposal) back("noproposal");
+  const keep = ["center", "forward1", "forward2", "guard1", "guard2", "t1", "t2"].flatMap((slot) => [`${slot}_id`, `${slot}_game_id`]);
+  const lineup = { season, season_type: seasonType, week, fantasy_team_id: fantasyTeamId, ...Object.fromEntries(keep.map((key) => [key, proposal[key] ?? null])) };
+  const { error } = await supabase.from("fantasy_lineups").upsert([lineup], { onConflict: "season,season_type,week,fantasy_team_id" });
+  if (error) back("1");
+  revalidatePath("/matchup");
+  revalidatePath("/");
+  revalidatePath("/scoreboard");
+  redirect(`/matchup?season=${season}&season_type=${seasonType}&week=${week}&view=team&saved=copied`);
 }
 
 export const dynamic = "force-dynamic";
@@ -357,6 +387,24 @@ export default async function MatchupPage({ searchParams }) {
                 : "Matchup scoring will appear once lineups are recorded."}
             </span>
           </div>
+          {resolvedSearchParams?.saved ? (
+            <p className="lineup-success lineup-status" role="status">{resolvedSearchParams.saved === "copied" ? `Copied your proposal to the A/S Team Lineup for Week ${selectedWeekNumber}.` : `${selectedView === "proposal" ? `${member || "Your"} proposal` : "Team lineup"} saved for Week ${selectedWeekNumber}.`}</p>
+          ) : null}
+          {resolvedSearchParams?.save_error ? (
+            <p className="lineup-locked lineup-status" role="alert">{{
+              incomplete: "Not saved: fill all seven slots (C, F, F, G, G, T1, T2).",
+              duplicate: "Not saved: each player can fill only one slot.",
+              team: "Not saved: the A/S fantasy team is missing from fantasy_teams.",
+              week: "Not saved: choose a scoring window first.",
+              locked: "Not saved: this window's lineups locked at 1:00 PM ET on its first day.",
+              noproposal: "Nothing copied: save your proposal first."
+            }[resolvedSearchParams.save_error] || "Unable to save. The database rejected the lineup."}</p>
+          ) : null}
+          <p className="lineup-editing">
+            {selectedView === "proposal"
+              ? <>Editing <strong>{member || "your"} proposal</strong>: a personal draft. It does not count until you copy it to the Team Lineup.</>
+              : <>Editing the <strong>A/S Team Lineup</strong>: the official lineup that is scored.</>}
+          </p>
           <div className="lineup-view-switch" role="group" aria-label="Choose lineup to edit">
             <a className={selectedView === "proposal" ? "solid-pill" : "ghost-pill"} href={`/matchup?season=${season}&season_type=${seasonType}&week=${selectedWeekNumber}&view=proposal`}>{member || "My"} Proposal</a>
             <a className={selectedView === "team" ? "solid-pill" : "ghost-pill"} href={`/matchup?season=${season}&season_type=${seasonType}&week=${selectedWeekNumber}&view=team`}>Team Lineup</a>
@@ -407,19 +455,17 @@ export default async function MatchupPage({ searchParams }) {
             {selectedWeek ? (
               <p className="lineup-locked">{lineupLocked ? `Lineups locked ${lockLabel(selectedWeek.start_date)}. Corrections go through the back end.` : `Lineups lock ${lockLabel(selectedWeek.start_date)}.`}</p>
             ) : null}
-            {resolvedSearchParams?.saved === "1" ? (
-              <p className="lineup-success">Lineup saved for Week {selectedWeekNumber}.</p>
-            ) : null}
-            {resolvedSearchParams?.save_error ? (
-              <p className="lineup-locked" role="alert">{{
-                incomplete: "Not saved: fill all seven slots (C, F, F, G, G, T1, T2).",
-                locked: "Not saved: this window's lineups locked at 1:00 PM ET on its first day.",
-                duplicate: "Not saved: each player can fill only one slot.",
-                team: "Not saved: the A/S fantasy team is missing from fantasy_teams.",
-                week: "Not saved: choose a scoring window first."
-              }[resolvedSearchParams.save_error] || "Unable to save. The database rejected the lineup."}</p>
-            ) : null}
           </form>
+          {selectedView === "proposal" && member ? (
+            <form className="lineup-copy" action={copyProposalToTeam}>
+              <input type="hidden" name="season" value={season} />
+              <input type="hidden" name="season_type" value={seasonType} />
+              <input type="hidden" name="week" value={selectedWeekNumber ?? ""} />
+              <input type="hidden" name="fantasy_team_id" value={teamId} />
+              <CopyProposalButton disabled={!selectedWeekNumber || lineupLocked || !proposalByMember[member]} />
+              {!proposalByMember[member] ? <small className="section-subtitle"> Save your proposal first.</small> : null}
+            </form>
+          ) : null}
         </div>
       </section>
 

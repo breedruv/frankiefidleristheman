@@ -1435,3 +1435,15 @@ main { padding: 2rem 4vw 3.5rem; }
   .nav-more-menu .roster-list { position: static; }
   main { padding: 1rem 3vw 2.5rem; }
 }
+
+/* Matchup: which player and game are selected (text color, not boxes). */
+.matchup-roster-table tr.is-picked .matchup-roster-player strong { color: var(--accent-2); }
+.picked-slot { margin-left: 0.35rem; color: var(--accent-2); font-size: 0.7rem; font-weight: 800; }
+.matchup-window-game-cell.is-chosen .matchup-window-game strong,
+.matchup-window-game-cell.is-chosen .matchup-window-game span { color: var(--accent-2); font-weight: 800; }
+.matchup-window-game-cell.is-chosen .matchup-select-game { color: var(--accent-2); font-weight: 800; }
+.lineup-game-select.is-chosen { color: var(--accent-2); font-weight: 800; }
+.lineup-status { margin: 0.5rem 0; font-weight: 700; }
+.lineup-editing { margin: 0.25rem 0 0.5rem; color: var(--muted); font-size: 0.85rem; }
+.lineup-editing strong { color: var(--accent-2); }
+.lineup-copy { margin-top: 0.5rem; }
