@@ -101,7 +101,6 @@ PPG (with a toggle to include or exclude `MIN = 0` games), MPG, FGM, FGA, 3PM, 3
 - Ask before introducing paid services.
 
 ## Still to build
-- **Collector PC update:** game dates are being stored as UTC days again, most likely by an old collector copy. Update it (`docs/collector.md`), then correct the stored 2027 dates.
 - Make the schedule setup more robust across seasons: regular-season pairings are fixed by team number; the tournament and Week 15 pairings are not.
 - The home dashboard still shows a proposal's first scheduled game when none is selected.
 - **Matchup results (`tasks/matchup-results.md`):** slice A (results, freezing, member overrides in Admin → Weeks) is built. Still to build: slice B (Christmas bracket suggestions on `/commissioner`, current matchup from real tournament losses) and slice C (standings, draws, Week 15 and playoff suggestions).
