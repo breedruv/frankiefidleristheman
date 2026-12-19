@@ -91,11 +91,12 @@ async function saveLineup(formData) {
       t2_game_id: t2GameId
   };
   if (lineupMode === "team") {
-    const { error } = await supabase.from("fantasy_lineups").upsert(
-      [{ ...lineup, fantasy_team_id: fantasyTeamId }],
-      { onConflict: "season,season_type,week,fantasy_team_id" }
-    );
+    // The database function takes the window lock, so a window locked on /commissioner (button or first tip-off) is refused.
+    const { data: saved, error } = await supabase.rpc("matchup_save_team_lineup", {
+      p_season: season, p_season_type: seasonType, p_week: week, p_team: fantasyTeamId, p_lineup: lineup
+    });
     if (error) back("1");
+    if (!saved?.ok) back(saved?.error === "locked" ? "commissionerlocked" : saved?.error === "invalid" ? "incomplete" : "1");
   } else {
     const proposal = Object.fromEntries(Object.entries(lineup).filter(([key]) => key !== "fantasy_team_id"));
     const { error } = await supabase.from("fantasy_lineup_proposals").upsert(
@@ -132,8 +133,11 @@ async function copyProposalToTeam(formData) {
   if (!proposal) back("noproposal");
   const keep = ["center", "forward1", "forward2", "guard1", "guard2", "t1", "t2"].flatMap((slot) => [`${slot}_id`, `${slot}_game_id`]);
   const lineup = { season, season_type: seasonType, week, fantasy_team_id: fantasyTeamId, ...Object.fromEntries(keep.map((key) => [key, proposal[key] ?? null])) };
-  const { error } = await supabase.from("fantasy_lineups").upsert([lineup], { onConflict: "season,season_type,week,fantasy_team_id" });
+  const { data: saved, error } = await supabase.rpc("matchup_save_team_lineup", {
+    p_season: season, p_season_type: seasonType, p_week: week, p_team: fantasyTeamId, p_lineup: lineup
+  });
   if (error) back("1");
+  if (!saved?.ok) back(saved?.error === "locked" ? "commissionerlocked" : saved?.error === "invalid" ? "incomplete" : "1");
   revalidatePath("/matchup");
   revalidatePath("/");
   revalidatePath("/scoreboard");
@@ -302,7 +306,16 @@ export default async function MatchupPage({ searchParams }) {
     ? await supabase.from("player_projections").select("player_id,game_id,projected_pts,model_version,run_at").in("game_id", projectionGameIds)
     : { data: [] };
   const projections = latestProjections(projectionResult.error ? [] : projectionResult.data || []);
-  const lineupLocked = isLineupLocked(selectedWeek?.start_date);
+  const startLocked = isLineupLocked(selectedWeek?.start_date);
+  // The /commissioner lock (Lock week button, or the first tip-off of a saved lineup) also freezes the official team lineup.
+  // Asking the database records a due automatic lock, as the commissioner page does. Proposals stay under the 1:00 PM rule only.
+  let commissionerLocked = false;
+  if (selectedWeek && hasSupabase && supabase) {
+    const { data: lockState } = await supabase.rpc("commissioner_sync_lock", { p_season: season, p_season_type: seasonType, p_week: selectedWeekNumber });
+    commissionerLocked = lockState === true;
+  }
+  const lineupLocked = selectedView === "team" ? startLocked || commissionerLocked : startLocked;
+  const officialLocked = startLocked || commissionerLocked;
   // Past the lock the editor stays visible but read-only: every roster player counts as locked.
   const lockedPlayerIds = lineupLocked ? roster.map((player) => String(player.player_id)) : [];
 
@@ -413,6 +426,7 @@ export default async function MatchupPage({ searchParams }) {
               team: "Not saved: the A/S fantasy team is missing from fantasy_teams.",
               week: "Not saved: choose a scoring window first.",
               locked: "Not saved: this window's lineups locked at 1:00 PM ET on its first day.",
+              commissionerlocked: "Not saved: this window is locked on the commissioner page. Corrections go through Admin, SQL or the importer.",
               noproposal: "Nothing copied: save your proposal first."
             }[resolvedSearchParams.save_error] || "Unable to save. The database rejected the lineup."}</p>
           ) : null}
@@ -469,7 +483,7 @@ export default async function MatchupPage({ searchParams }) {
               </button>
             </div>
             {selectedWeek ? (
-              <p className="lineup-locked">{lineupLocked ? `Lineups locked ${lockLabel(selectedWeek.start_date)}. Corrections go through the back end.` : `Lineups lock ${lockLabel(selectedWeek.start_date)}.`}</p>
+              <p className="lineup-locked">{lineupLocked ? (commissionerLocked && selectedView === "team" && !startLocked ? "The commissioner page has locked this window. Corrections go through the back end." : `Lineups locked ${lockLabel(selectedWeek.start_date)}. Corrections go through the back end.`) : `Lineups lock ${lockLabel(selectedWeek.start_date)}.`}</p>
             ) : null}
           </form>
           {selectedView === "proposal" && member ? (
@@ -478,7 +492,7 @@ export default async function MatchupPage({ searchParams }) {
               <input type="hidden" name="season_type" value={seasonType} />
               <input type="hidden" name="week" value={selectedWeekNumber ?? ""} />
               <input type="hidden" name="fantasy_team_id" value={teamId} />
-              <CopyProposalButton disabled={!selectedWeekNumber || lineupLocked || !proposalByMember[member]} />
+              <CopyProposalButton disabled={!selectedWeekNumber || officialLocked || !proposalByMember[member]} />
               {!proposalByMember[member] ? <small className="section-subtitle"> Save your proposal first.</small> : null}
             </form>
           ) : null}

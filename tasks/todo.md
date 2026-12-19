@@ -3,7 +3,9 @@
 Rule: one **Current task** at a time. New ideas go to **Later**, not into the current task. If something time-sensitive interrupts: commit work in progress to its feature branch with a `WIP:` message, add a line under **Paused** (reason + exact next step), do the urgent task on its own branch, then resume the paused task before anything new.
 
 ## Current task
-**Notification center, slice B** (`tasks/notification-center.md`): the daily digest, then the lineup reminder. Slice A (settings page, table, test button) is merged; the table is live in Supabase. Done when: the digest reaches a member through their own topic and respects their settings.
+**Commissioner lock on the Matchup page** (`tasks/commissioner-lock-matchup.md`): plan written, waiting for Andrew's approval and the Codex plan check. Done when: a window locked on `/commissioner` refuses team-lineup saves on `/matchup`, the editor shows why, and the tests pass.
+
+Just finished: notification center slices A, B and C (digest, lineup reminder, always-on alerts), projections table and display, access and security audit pass 1, home and `/matchup` page reviews, `audit-fixes-1` (merged and pushed).
 
 Done 2026-12-19: 1:00 PM lineup lock; game-date sync (triggers live, 0 mismatches); Claude agents; Matchup page fixes; ops channel; collector PC updated and running from a git clone (report on `collector-ops`).
 
@@ -11,6 +13,7 @@ Done 2026-12-19: 1:00 PM lineup lock; game-date sync (triggers live, 0 mismatche
 (none)
 
 ## Next, in order
+1. **Submit from `/matchup` and the Christmas/Regular overlap** (`tasks/matchup-submit-and-overlap.md`): after the commissioner-lock plan, which it builds on. Plan written; Andrew approves first.
 2. Collector PC: confirm the date check after the 4 AM and 5 AM runs on the new code; make `collector\setup.ps1` work from a git clone, or document the manual steps (`docs/collector.md`).
 3. Claude agents: try `frontend`, `backend`, `qa-reviewer` in a fresh session; add `draft` and `roster` later.
 4. **Projections on /matchup** (`tasks/projections-matchup.md`): table, CSV import, AS-only display.
@@ -19,6 +22,7 @@ Done 2026-12-19: 1:00 PM lineup lock; game-date sync (triggers live, 0 mismatche
 7. Matchup results slices B and C (`tasks/matchup-results.md`).
 
 ## Later (do not start until the above is done)
+- **Our team's submissions on the commissioner tab, plus the Christmas/Regular overlap** moved to Next (item 1): `tasks/matchup-submit-and-overlap.md`. Answered 2026-12-19: Save and "Submit for Week X" on `/matchup`; only submitted A/S lineups on `/commissioner`; commissioner needs an easy way to handle teams that use the same lineup in both competitions.
 - Christmas Tournament page and Regular Season page with standings.
 - Remove the unused exhibition switches; confirm Supabase Auth URLs.
 - Scheduled (unattended) agents, such as a collector health check.
