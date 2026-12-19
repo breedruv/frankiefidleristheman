@@ -3,16 +3,18 @@
 Rule: one **Current task** at a time. New ideas go to **Later**, not into the current task. If something time-sensitive interrupts: commit work in progress to its feature branch with a `WIP:` message, add a line under **Paused** (reason + exact next step), do the urgent task on its own branch, then resume the paused task before anything new.
 
 ## Current task
-1. **1:00 PM lineup lock** (BUILT and merged into `main` 2026-12-18, not pushed; Codex review still to do) (Matchup page currently locks each player 1 hour before tip). Must be done before the Dec. 21, 2026 window locks. Done when: lock is 1:00 PM ET on the window's first tip-off day, admin updates after lock still work, tests and build pass. See `AGENTS.md` (Lineups).
+**Notification center, slice B** (`tasks/notification-center.md`): the daily digest, then the lineup reminder. Slice A (settings page, table, test button) is merged; the table is live in Supabase. Done when: the digest reaches a member through their own topic and respects their settings.
+
+Done 2026-12-19: 1:00 PM lineup lock; game-date sync (triggers live, 0 mismatches); Claude agents; Matchup page fixes; ops channel; collector PC updated and running from a git clone (report on `collector-ops`).
 
 ## Paused
 (none)
 
 ## Next, in order
-2. **Collector PC update** (`docs/collector.md`) and **game-date sync** (`tasks/game-date-sync.md`). The stored dates are corrected (2026-12-18); remaining: the collector copy and the database triggers.
-3. **Claude agents** (`tasks/agents.md`): `frontend`, `backend`, `qa-reviewer` first.
+2. Collector PC: confirm the date check after the 4 AM and 5 AM runs on the new code; make `collector\setup.ps1` work from a git clone, or document the manual steps (`docs/collector.md`).
+3. Claude agents: try `frontend`, `backend`, `qa-reviewer` in a fresh session; add `draft` and `roster` later.
 4. **Projections on /matchup** (`tasks/projections-matchup.md`): table, CSV import, AS-only display.
-5. **Notification center** (`tasks/notification-center.md`): Andrew and Sam only.
+5. Notification center slices B (more categories) and C (always-on alerts to both members).
 6. Agents `draft` and `roster`, once the first three prove useful.
 7. Matchup results slices B and C (`tasks/matchup-results.md`).
 
