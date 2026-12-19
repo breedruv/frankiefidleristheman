@@ -15,7 +15,13 @@ Alerts go to ntfy: a job's first failure and its recovery, ESPN rate limits (onc
 
 ## 1. Set up the 24/7 PC
 
-Easiest path: run `npm run collector:package` on the dev PC and copy `dist/ffi-collector.zip` to the 24/7 PC. It contains only the collector files (no secrets), and its `README.txt` and `setup.ps1` handle installing packages, the test pass, the startup task, and sleep settings. The manual steps below do the same from a full clone.
+The 24/7 PC runs from a **git clone** (the assignment inbox and `git pull` updates need one). After cloning `breedruv/frankiefidleristheman` and copying `.env.local` into it (see step 3 below), open PowerShell as administrator in the repo folder and run:
+```
+powershell -ExecutionPolicy Bypass -File .\scripts\setup-collector-clone.ps1
+```
+It installs the packages, pins node, python and git for the scheduled task (`scripts\paths.cmd`, not in git), does one test pass, registers the "FFI Collector" startup task, starts it, and stops the PC from sleeping on AC power. Add `-CheckOnly` to only check prerequisites. After `git pull` brings new collector code, restart with `Stop-ScheduledTask "FFI Collector"; Start-ScheduledTask "FFI Collector"`.
+
+The older route, `npm run collector:package` and `collector\setup.ps1`, still works for an unzipped copy without git, but that copy cannot use the assignment inbox. The manual steps below do the same as the script from a clone.
 
 1. Install Git, Node.js 22, and Python 3 (tick "Add to PATH"). Disable sleep in Windows power settings.
 2. Clone `breedruv/frankiefidleristheman`, then in the repo folder:
