@@ -1,6 +1,6 @@
 # Notification center
 
-Builder: Claude. Plan check: Codex. Reviewer: qa-reviewer agent. Status: plan checked against the code (2026-12-19); waiting on Andrew's answers to the open questions below.
+Builder: Claude. Plan check: Codex. Reviewer: qa-reviewer agent. Status: slice A (foundation) built on branch `notification-center` (2026-12-19); SQL not yet run in Supabase; slices B and C still to build.
 
 ## Decisions (Andrew)
 - Only the Andrew and Sam member accounts. Not for other league members yet (revisit when the site opens to everyone drafting and submitting rosters).
@@ -35,9 +35,12 @@ On/off per category, priority (urgent, normal, quiet), quiet hours, and a "send 
 - Always-on alerts ignore the switches and quiet hours.
 - Nothing shows another member's topic.
 
-## Open questions for Andrew
-1. Where does each person's ntfy topic come from? (a) the page generates a long random topic for each member and shows it only to them; they subscribe in the ntfy app; (b) each member pastes the topic they already use. Recommended: (a), with the option to paste an existing one so Andrew keeps his current topic.
-2. Do urgent notifications ignore quiet hours? Recommended: yes. Quiet hours in Eastern time.
-3. Who receives the always-on alerts (failures, heartbeat, injuries)? Recommended: both members, each on their own topic, de-duplicated if two members share a topic; the `NTFY_TOPIC` variable stays as the fallback.
-4. Page location: `/admin/notifications`, linked from the Admin menu. Recommended: yes.
-5. Order of slices as above, starting with the foundation and the daily digest. Recommended: yes.
+## Andrew's answers (2026-12-19)
+1. Topic: the page creates a long random one per member (shown only to them), or they paste one they already use.
+2. Urgent ignores quiet hours. Quiet hours follow each member's own local time zone (detected from their device, adjustable). Non-urgent notifications inside quiet hours are delivered silently (ntfy priority 1), not dropped.
+3. Always-on alerts go to both members, each on their own topic, de-duplicated; `NTFY_TOPIC` stays as the fallback.
+4. Page: `/admin/notifications`, listed in the main navigation bar for now.
+5. Slice order as above.
+
+## Slice A: what was built
+`db/notification-preferences.sql`, `lib/notificationRules.mjs` (rules), `lib/notifyMember.js` (send to one member; `notify` takes an optional `topic`), `app/admin/notifications/` (page, actions, time zone field), a "Notifications" link in the nav, tests `tests/notificationRules.test.mjs`, `tests/notification-actions.test.mjs` and entries in the access test. Run `db/notification-preferences.sql` in the Supabase SQL editor before using the page.
