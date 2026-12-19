@@ -52,3 +52,9 @@ On/off per category, priority (urgent, normal, quiet), quiet hours, and a "send 
 - Content: today's roster games with tip times in the member's time zone (`*` marks this week's starters), roster injuries, and whether the collector heartbeat is fresh.
 - Needs the collector restarted on this code, and each member's topic created on the Notifications page.
 - Open: a per-member digest time (fixed at 8:00 AM local for now).
+
+## Slice C: always-on alerts to both members (built 2026-12-19, branch `notify-always-on`, local only)
+- `notifyAlways` in `lib/notifyMember.js` sends collector job failures and recoveries, ESPN rate-limit alerts and roster injury changes to the shared `NTFY_TOPIC` and to every member's own topic, once per topic. No switches and no quiet hours apply. If the preferences cannot be read, the shared topic still gets it.
+- The shared topic stays in the list because the Supabase failover ("PC collector is down", "back online") posts to it directly from the database. Members should stay subscribed to it.
+- "Collector started" and the new-assignment push still go only to the shared topic.
+- Tests: `tests/notify-always.test.mjs` and the topic rule in `tests/notificationRules.test.mjs`.
