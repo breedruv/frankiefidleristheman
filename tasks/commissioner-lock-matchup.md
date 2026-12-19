@@ -1,6 +1,6 @@
 # Plan: the commissioner lock must also stop saves on the Matchup page
 
-Status: PLAN, awaiting Andrew's approval. No code written. Source: `tasks/audit-access.md` finding M2 (confirmed by tracing the code).
+Status: BUILT on branch `matchup-commissioner-lock` (local only, 2026-12-19). `db/matchup-team-lineup-save.sql` is NOT applied to Supabase yet: apply it BEFORE this code is deployed, or team saves from /matchup fail until it exists. Codex plan check and review still pending. Source: `tasks/audit-access.md` finding M2 (confirmed by tracing the code).
 Process (AGENTS.md): lineups + database change = full process. Plan (Claude) -> plan check (Codex) -> Andrew approves -> build (Claude, branch `matchup-commissioner-lock`) -> review (Codex) -> fix -> Andrew approves the merge.
 
 ## The problem
@@ -53,3 +53,10 @@ Manual check (Andrew): lock a test window on `/commissioner`, then try to save t
 
 ## Review findings (added after the build)
 (empty)
+
+## Build notes (2026-12-19)
+- Answers used: proposals stay under the 1:00 PM rule only; no member override of the commissioner lock; wording as drafted.
+- Added `db/matchup-team-lineup-save.sql` (function `matchup_save_team_lineup`, also refuses an incomplete or duplicate lineup as `invalid`), `tests/matchup-team-lineup-save.test.mjs` (5 database tests), `tests/matchup-actions.test.mjs` (5 tests). `app/matchup/page.jsx`: `saveLineup` (team mode) and `copyProposalToTeam` call the function; the page asks `commissioner_sync_lock` and shows the team view read-only with its own message; error text `commissionerlocked`.
+- Results: `npm run test:db` 324 pass, 0 fail, 0 skipped; `npm run build` compiles.
+- Deploy order: 1) Andrew approves, 2) apply the SQL in Supabase, 3) merge and push the code. If the code ships first, every team-lineup save from /matchup returns "Unable to save".
+- Not changed: Admin CSV import and `python/import_lineups.py` still write lineups directly (sanctioned corrections).
