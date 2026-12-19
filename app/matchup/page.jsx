@@ -20,6 +20,7 @@ import { chooseCurrentMatchup } from "../../lib/currentMatchup.mjs";
 import { getDraftState } from "../../lib/draftState";
 import { isLineupLocked, lockLabel } from "../../lib/lineupLock.mjs";
 import CopyProposalButton from "../components/CopyProposalButton";
+import { latestProjections, projectionLabel } from "../../lib/projections.mjs";
 
 async function saveLineup(formData) {
   "use server";
@@ -289,6 +290,12 @@ export default async function MatchupPage({ searchParams }) {
       home_away: isHome ? "Home" : "Away"
     }];
   }));
+  // Advisory projections (member-only page, server read). A missing table or no rows just means nothing to show.
+  const projectionGameIds = [...new Set(weekScheduleAll.map((game) => Number(game.game_id)).filter(Number.isInteger))];
+  const projectionResult = projectionGameIds.length && hasSupabase && supabase
+    ? await supabase.from("player_projections").select("player_id,game_id,projected_pts,model_version,run_at").in("game_id", projectionGameIds)
+    : { data: [] };
+  const projections = latestProjections(projectionResult.error ? [] : projectionResult.data || []);
   const lineupLocked = isLineupLocked(selectedWeek?.start_date);
   // Past the lock the editor stays visible but read-only: every roster player counts as locked.
   const lockedPlayerIds = lineupLocked ? roster.map((player) => String(player.player_id)) : [];
@@ -332,10 +339,13 @@ export default async function MatchupPage({ searchParams }) {
           "--";
         const opponentRating = teamRatings.get(Number(game.opponent_id)) || {};
         const location = game.home_away ? ` (${game.home_away})` : "";
+        const projection = projections.get(`${playerId}:${game.game_id}`);
+        const projected = projectionLabel(projection);
         const matchupLabel = game.home_away === "Away" ? `@${opponent}` : `vs ${opponent}`;
         return {
           value: String(game.game_id),
-          label: `${formatShortDate(game.game_date)} ${matchupLabel}${location}`,
+          label: `${formatShortDate(game.game_date)} ${matchupLabel}${location}${projected ? ` · ${projected}` : ""}`,
+          projection_label: projected || null,
           date_label: formatShortDate(game.game_date),
           game_id: game.game_id,
           game_date: game.game_date,
