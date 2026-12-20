@@ -107,13 +107,21 @@ test("a leader with starters still to play has clinched when the other side has 
   assert.equal(clinchedSide({ ...done, total: 100 }, { ...ahead, total: 100 }), null, "equal points keep waiting");
 });
 
-test("Overall Win waits for every team's starters, goes to the highest score, ties share it", () => {
-  const sum = (total, left = 0, ready = true) => ({ total, left, ready });
+test("Overall Win waits for every team's starters, goes to the highest score, and ties go to T1 then T2", () => {
+  const tb = (points = 0, done = true, present = true) => ({ points, done, present });
+  const sum = (total, left = 0, ready = true, t1 = tb(), t2 = tb()) => ({ total, left, ready, t1, t2 });
   assert.deepEqual([...overallWinners(new Map([[1, sum(70)], [2, sum(112)], [3, sum(90)]]))], [2]);
-  assert.deepEqual([...overallWinners(new Map([[1, sum(112)], [2, sum(112)], [3, sum(90)]]))], [1, 2]);
   assert.equal(overallWinners(new Map([[1, sum(70)], [2, sum(112, 1)]])).size, 0, "a starter still to play");
   assert.equal(overallWinners(new Map([[1, sum(70)], [2, sum(112, 0, false)]])).size, 0, "a missing starter");
   assert.equal(overallWinners(new Map([[1, sum(0)], [2, sum(0)]])).size, 0);
+  // Ties
+  assert.deepEqual([...overallWinners(new Map([[1, sum(112, 0, true, tb(4))], [2, sum(112, 0, true, tb(9))], [3, sum(90)]]))], [2], "T1 decides");
+  assert.deepEqual([...overallWinners(new Map([[1, sum(112, 0, true, tb(4), tb(8))], [2, sum(112, 0, true, tb(4), tb(2))]]))], [1], "T2 decides");
+  assert.deepEqual([...overallWinners(new Map([[1, sum(112, 0, true, tb(4), tb(8))], [2, sum(112, 0, true, tb(4), tb(8))]]))], [1, 2], "tied through T2 share it");
+  assert.equal(overallWinners(new Map([[1, sum(112, 0, true, tb(4, false))], [2, sum(112, 0, true, tb(9))]])).size, 0, "T1 unfinished");
+  assert.equal(overallWinners(new Map([[1, sum(112, 0, true, tb(4, true, false))], [2, sum(112)]])).size, 0, "T1 not saved");
+  assert.deepEqual([...overallWinners(new Map([[1, sum(112, 0, true, tb(9), tb(1))], [2, sum(112, 0, true, tb(9), tb(5))], [3, sum(112, 0, true, tb(3))]]))], [2], "three tied: T1 narrows, T2 picks");
+  assert.equal(overallWinners(new Map([[1, sum(112, 0, true, tb(9), tb(1, false))], [2, sum(112, 0, true, tb(9), tb(5))]])).size, 0, "T2 unfinished");
 });
 
 test("a finished matchup with different totals is a win; equal totals are not", () => {

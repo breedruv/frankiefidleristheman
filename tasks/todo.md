@@ -12,7 +12,7 @@ Just finished: commissioner lock on `/matchup` (merged), Monday-readiness assign
 
 ## Next, in order
 0. **Scoreboard and bracket follow-ups** (Andrew, 2026-12-19), each its own task, in this order:
-   - **A. OW tie goes to tiebreakers** like a normal game (rule change: `AGENTS.md`, `fantasy_results_capture`/OW SQL, JS, scoreboard). Open: three or more tied teams, and a tie through T2.
+   - **A. (built on branch `ow-tiebreak`, SQL not yet applied) OW tie goes to tiebreakers** like a normal game (rule change: `AGENTS.md`, `fantasy_results_capture`/OW SQL, JS, scoreboard). Open: three or more tied teams, and a tie through T2.
    - **B. Game context labels** ("Winners bracket final", "Losers bracket", Round 6 final and so on) on Christmas games, from `lib/bracket.mjs`.
    - **C. Who plays next** on the scoreboard and Matchup page: the next scheduled opponent, including idle teams waiting for a bracket slot.
    - **D. Bracket view** page for the Christmas Tournament (part of the Christmas Tournament page).

@@ -170,7 +170,7 @@ test('matchup results SQL (isolated local PostgreSQL)', {
     assert.deepEqual((await results()).map((r) => [r.team_a, r.team_b, r.status, r.winner, r.decided_by]),
       [[1, 4, 'decided', 4, 'starters'], [2, 3, 'decided', 3, 'starters'], [5, 7, 'decided', 5, 'starters'], [6, 8, 'decided', 8, 'starters']]);
     const ow = (await db.query('SELECT fantasy_team_id FROM fantasy_team_window_scores WHERE overall_win ORDER BY 1')).rows.map((r) => r.fantasy_team_id);
-    assert.deepEqual(ow, [4, 8], 'every team tied for the top starting five gets an OW');
+    assert.deepEqual(ow, [4, 8], 'teams tied through T2 share the OW');
     await record(ET(14, '05:45'));
     assert.equal((await results())[0].winner, 4);
     await stat(20100, 100, 100);                                   // a correction at 5:50, after the last capture, still counts
@@ -182,6 +182,37 @@ test('matchup results SQL (isolated local PostgreSQL)', {
     await record(ET(14, '09:00'));
     assert.equal((await results())[0].winner, 1);
     assert.equal((await db.query('SELECT starter_points FROM fantasy_team_window_scores WHERE fantasy_team_id=4')).rows[0].starter_points, 93);
+  });
+
+  await t.test('an OW tie goes to T1, then T2; undecided while a tied team\'s tiebreaker is unfinished', async () => {
+    const owOf = async () => (await db.query('SELECT fantasy_team_id, overall_win FROM fantasy_team_window_scores ORDER BY 1')).rows
+      .map((r) => [r.fantasy_team_id, r.overall_win]);
+    const only = (ids) => [1, 2, 3, 4, 5, 6, 7, 8].map((id) => [id, ids.includes(id)]);
+    await reset();
+    await week('christmas', 2, '2026-12-07', '2026-12-13');
+    await eightTeams(2, [77, 67, 72, 93, 91, 63, 82, 93], { t1: [5, 5, 5, 9, 5, 5, 5, 3] });
+    await record(ET(9));
+    assert.deepEqual(await owOf(), only([4]), 'T1 breaks the tie');
+
+    await reset();
+    await week('christmas', 2, '2026-12-07', '2026-12-13');
+    await eightTeams(2, [77, 67, 72, 93, 91, 63, 82, 93], { t2: [5, 5, 5, 2, 5, 5, 5, 7] });
+    await record(ET(9));
+    assert.deepEqual(await owOf(), only([8]), 'T1 tied, so T2 breaks it');
+
+    await reset();
+    await week('christmas', 2, '2026-12-07', '2026-12-13');
+    await eightTeams(2, [93, 67, 72, 93, 93, 63, 82, 78], { t1: [5, 5, 5, 9, 9, 5, 5, 5], t2: [5, 5, 5, 4, 8, 5, 5, 5] });
+    await record(ET(9));
+    assert.deepEqual(await owOf(), only([5]), 'three tied: T1 narrows to two, T2 picks one');
+
+    await reset();
+    await week('christmas', 2, '2026-12-07', '2026-12-13');
+    await eightTeams(2, [77, 67, 72, 93, 91, 63, 82, 93]);
+    await db.query("UPDATE games SET status='12/13 - 7:00 PM EST' WHERE game_id=20405");   // team 4's T1 game is unfinished
+    await record(ET(9));
+    assert.deepEqual(await owOf(), [[1, false], [2, false], [3, false], [4, null], [5, false], [6, false], [7, false], [8, null]],
+      'tied teams wait for T1; teams that cannot win are decided');
   });
 
   await t.test('unfinished and missing data become review; a missed 6 AM run and a never-recorded window wait for a member', async () => {
