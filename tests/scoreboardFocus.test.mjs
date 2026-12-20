@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatSlot, gameState, liveGameCount, starterSummary } from "../lib/scoreboardFocus.mjs";
+import { clinchedSide, formatSlot, gameState, liveGameCount, starterSummary } from "../lib/scoreboardFocus.mjs";
 
 const row = {
   player_id: 1, team_abbr: "TEX", opponent_abbr: "LOU", is_home: true, played: false,
@@ -92,4 +92,17 @@ test("a slot is marked today only when its counting game is on that Eastern day"
   assert.equal(formatSlot(row).today, false);
   assert.equal(formatSlot({ ...row, opponent_abbr: null }, "2026-12-01").today, false);
   assert.equal(formatSlot({ ...row, player_id: null }, "2026-12-01").today, false);
+});
+
+test("a leader with starters still to play has clinched when the other side has none left", () => {
+  const starters = (points, statuses) => ["C", "F1", "F2", "G1", "G2"].map((slot, i) => slotRow(slot, statuses[i], { points: points[i], played: statuses[i] === "Final" }));
+  const done = starterSummary(starters([20, 20, 20, 20, 20], Array(5).fill("Final")));
+  const ahead = starterSummary(starters([30, 30, 30, 30, null], ["Final", "Final", "Final", "Final", "12/5 - 9:00 PM EST"]));
+  const behind = starterSummary(starters([5, 5, 5, 5, null], ["Final", "Final", "Final", "Final", "12/5 - 9:00 PM EST"]));
+  assert.equal(clinchedSide(done, ahead), "b");
+  assert.equal(clinchedSide(ahead, done), "a");
+  assert.equal(clinchedSide(done, behind), null, "the side still playing is behind");
+  assert.equal(clinchedSide(ahead, behind), null, "both still have starters to play");
+  assert.equal(clinchedSide(done, { ...ahead, ready: false }), null, "a missing starter is review, not a clinch");
+  assert.equal(clinchedSide({ ...done, total: 100 }, { ...ahead, total: 100 }), null, "equal points keep waiting");
 });

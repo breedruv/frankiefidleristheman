@@ -8,7 +8,7 @@ import AutoSubmitSelect from "../components/AutoSubmitSelect";
 import LiveRefresh from "../components/LiveRefresh";
 import TodayHighlight from "../components/TodayHighlight";
 import { sampleScoreboard } from "../../lib/sampleScoreboard.mjs";
-import { formatSlot, liveGameCount, starterSummary } from "../../lib/scoreboardFocus.mjs";
+import { clinchedSide, formatSlot, liveGameCount, starterSummary } from "../../lib/scoreboardFocus.mjs";
 import { chooseCurrentMatchup } from "../../lib/currentMatchup.mjs";
 import { easternGameDay } from "../../lib/liveScoring.mjs";
 import { DRAFT_SEASON } from "../../lib/draftRules.mjs";
@@ -117,9 +117,10 @@ export default async function ScoreboardPage({ searchParams }) {
             return { name: teamName.get(teamId) ?? `Team ${teamId}`, bySlot: new Map(rows.map((row) => [row.slot, row])), ...starterSummary(rows) };
           });
           const [a, b] = sides;
+          const clinched = clinchedSide(a, b);
           const average = (side) => `${side.average === null ? "—" : side.average.toFixed(1)} avg`;
           const remaining = (side) => `${side.playing} playing · ${side.toPlay} to play`;
-          const teamLabel = (side) => (
+          const teamLabel = (side, key) => (
             <span className={styles.team}>
               <strong>
                 {side.live && <span className={styles.liveDot} role="img" aria-label="Has a player live" title="Live" />}
@@ -127,6 +128,7 @@ export default async function ScoreboardPage({ searchParams }) {
               </strong>
               <small>{average(side)}</small>
               <small>{remaining(side)}</small>
+              {clinched === key && <small className={styles.clinched}>Clinched</small>}
             </span>
           );
           const score = (side, other) => (
@@ -135,11 +137,11 @@ export default async function ScoreboardPage({ searchParams }) {
           return (
             <details className={styles.matchup} key={`${seasonType}-${weekNumber}-${left}-${right}`} open={openGame === index + 1 || undefined}>
               <summary className={styles.summary}>
-                {teamLabel(a)}
+                {teamLabel(a, "a")}
                 {score(a, b)}
                 <span className={styles.chevron} aria-hidden="true">▼</span>
                 {score(b, a)}
-                {teamLabel(b)}
+                {teamLabel(b, "b")}
               </summary>
               <ul className={styles.rows}>
                 {SLOTS.flatMap((slotName) => {
