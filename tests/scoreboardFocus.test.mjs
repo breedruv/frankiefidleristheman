@@ -107,8 +107,18 @@ test("a leader with starters still to play has clinched when the other side has 
   assert.equal(clinchedSide({ ...done, total: 100 }, { ...ahead, total: 100 }), null, "equal points keep waiting");
 });
 
-test("Overall Win goes to the highest starting-five score, ties share it, and zero wins nothing", () => {
-  assert.deepEqual([...overallWinners(new Map([[1, 70], [2, 112], [3, 90]]))], [2]);
-  assert.deepEqual([...overallWinners(new Map([[1, 112], [2, 112], [3, 90]]))], [1, 2]);
-  assert.equal(overallWinners(new Map([[1, 0], [2, 0]])).size, 0);
+test("Overall Win waits for every team's starters, goes to the highest score, ties share it", () => {
+  const sum = (total, left = 0, ready = true) => ({ total, left, ready });
+  assert.deepEqual([...overallWinners(new Map([[1, sum(70)], [2, sum(112)], [3, sum(90)]]))], [2]);
+  assert.deepEqual([...overallWinners(new Map([[1, sum(112)], [2, sum(112)], [3, sum(90)]]))], [1, 2]);
+  assert.equal(overallWinners(new Map([[1, sum(70)], [2, sum(112, 1)]])).size, 0, "a starter still to play");
+  assert.equal(overallWinners(new Map([[1, sum(70)], [2, sum(112, 0, false)]])).size, 0, "a missing starter");
+  assert.equal(overallWinners(new Map([[1, sum(0)], [2, sum(0)]])).size, 0);
+});
+
+test("a finished matchup with different totals is a win; equal totals are not", () => {
+  const done = (total) => ({ total, left: 0, ready: true });
+  assert.equal(clinchedSide(done(90), done(80)), "a");
+  assert.equal(clinchedSide(done(80), done(90)), "b");
+  assert.equal(clinchedSide(done(80), done(80)), null);
 });

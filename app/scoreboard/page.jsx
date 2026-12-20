@@ -75,7 +75,7 @@ export default async function ScoreboardPage({ searchParams }) {
   // OW counts only in the regular season, and only when every team is on the board (all eight play each window).
   const cardTeams = cards.flat();
   const owTeams = seasonType === "regular" && cardTeams.length === teams.length
-    ? overallWinners(new Map(cardTeams.map((id) => [id, starterSummary(lineups.get(id) || []).total])))
+    ? overallWinners(new Map(cardTeams.map((id) => [id, starterSummary(lineups.get(id) || [])])))
     : new Set();
 
   const roundOptions = weeks.map((week) => ({
@@ -140,8 +140,10 @@ export default async function ScoreboardPage({ searchParams }) {
             <span className={styles.scoreCell}>
               <span className={`${styles.score} ${side.total > other.total ? styles.leading : ""}`}>{side.total}</span>
               <span className={styles.badges}>
-                {clinched === key && <abbr className={styles.badge} title="Clinched: the other side has no starters left to play">In</abbr>}
-                {owTeams.has(side.id) && <abbr className={styles.badge} title="Overall Win: highest starting-five score of all teams this week">OW</abbr>}
+                {/* OW replaces W: a team with the week's Overall Win shows only that. */}
+                {owTeams.has(side.id)
+                  ? <abbr className={styles.badge} title="Overall Win">OW</abbr>
+                  : clinched === key && <abbr className={styles.badge} title="Win">W</abbr>}
               </span>
             </span>
           );
