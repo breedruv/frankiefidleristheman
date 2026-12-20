@@ -146,6 +146,31 @@ function TeamCard({ team, window, locked, onSaved, onLocked }) {
   );
 }
 
+const STATE_TEXT = { decided: "Decided", waiting: "Waiting for scores", review: "Needs review", suggested: "Suggested", differs: "Saved pairing differs", blank: "Not set yet", "not-needed": "Not needed" };
+
+/** Christmas double-elimination: what each bracket game of this round should be, from the earlier rounds' results. */
+function BracketPanel({ bracket, round, teams }) {
+  const code = new Map(teams.map((t) => [t.teamId, t.code]));
+  const name = (id) => code.get(id) ?? `Team ${id}`;
+  if (!bracket || bracket.error) return <section className={styles.matchups} aria-label="Bracket"><p className={styles.note}>The bracket suggestions could not be loaded.</p></section>;
+  const games = bracket.games.filter((g) => g.round === round);
+  const provisional = bracket.provisionalRounds.length > 0;
+  return (
+    <section className={styles.matchups} aria-label="Bracket suggestions">
+      <h2 className={styles.sub}>Bracket: Round {round}</h2>
+      <p className={styles.note}>Suggestions from the earlier rounds' results. Nothing is saved until you save the matchups below.{provisional ? ` Scores for Round ${bracket.provisionalRounds.join(", ")} come from the live totals and are not frozen yet; check them before saving.` : ""}</p>
+      <ul className={styles.pairs}>
+        {games.map((g) => (
+          <li key={g.id}>
+            <strong>{g.id}</strong> {g.teams ? `${name(g.teams[0])} vs ${name(g.teams[1])}` : "-"}
+            <span> {STATE_TEXT[g.state]}{g.state === "decided" ? `: ${name(g.winner)} won` : ""}{g.reason && !["decided", "suggested", "waiting"].includes(g.state) ? ` (${g.reason})` : ""}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 const SOURCE_NOTE = {
   saved: "Saved matchups.",
   schedule: "Expected from the schedule, not saved yet.",
@@ -153,7 +178,7 @@ const SOURCE_NOTE = {
 };
 
 /** Four matchup slots for the window; an empty slot leaves its teams unpaired. */
-function MatchupPanel({ teams, window, matchups, locked, onSaved }) {
+function MatchupPanel({ teams, window, matchups, locked, onSaved, suggested = [] }) {
   const [slots, setSlots] = useState(() => toSlots(matchups.pairs));
   const [message, setMessage] = useState(null);
   const [pending, start] = useTransition();
@@ -173,6 +198,7 @@ function MatchupPanel({ teams, window, matchups, locked, onSaved }) {
     if (result.locked) { onSaved(result.error); return; }
     setMessage({ ok: false, text: result.error });
   });
+  const useSuggested = () => { setMessage(null); setSlots(toSlots(suggested)); };
   const pick = (index, side) => (
     <select aria-label={`Matchup ${index + 1} ${side === "a" ? "first" : "second"} team`} value={slots[index][side] ?? ""} disabled={locked || pending}
       onChange={(e) => set(index, side, e.target.value)}>
@@ -193,13 +219,14 @@ function MatchupPanel({ teams, window, matchups, locked, onSaved }) {
       </ol>
       {unpaired.length ? <p className={styles.note}>Not playing: {unpaired.join(", ")}</p> : null}
       {errors.length && !locked ? <p className={styles.error}>{errors.join(" ")}</p> : null}
+      {!locked && suggested.length ? <button type="button" className={styles.clear} onClick={useSuggested} disabled={pending}>Fill in the bracket pairings (not saved until you save)</button> : null}
       {locked ? null : <button type="button" className={styles.save} onClick={save} disabled={pending || errors.length > 0}>{pending ? "Saving..." : "Save matchups"}</button>}
       {message ? <p className={message.ok ? styles.ok : styles.error} role="status">{message.text}</p> : null}
     </section>
   );
 }
 
-export default function CommissionerClient({ data, weeks, viewer }) {
+export default function CommissionerClient({ data, weeks, viewer, bracket = null }) {
   const router = useRouter();
   const { window, teams, pairs, locked, lock } = data;
   const [copyText, setCopyText] = useState(null);
@@ -308,7 +335,9 @@ export default function CommissionerClient({ data, weeks, viewer }) {
       </div>
       {/* Keyed by the saved rows and the lock, so a save, a reload or a lock starts the panel from the database again
           (a locked panel never shows unsaved edits as if they were the official pairings). */}
+      {window.season_type === "christmas" ? <BracketPanel bracket={bracket} round={window.week} teams={teams} /> : null}
       <MatchupPanel key={`${window.season_type}:${window.week}:${locked}:${JSON.stringify(data.matchups.version)}`} teams={teams} window={window}
+        suggested={bracket?.games ? bracket.games.filter((g) => g.round === window.week && g.teams && g.state !== "differs" && g.state !== "not-needed").map((g) => g.teams) : []}
         matchups={data.matchups} locked={locked} onSaved={(text) => { setStatus(text ?? null); refresh(); }} />
       {data.ignoredMoves?.length ? <p className={styles.error} role="alert">{data.ignoredMoves.length} roster move(s) name a player who was never drafted and were ignored (move ids {data.ignoredMoves.map((m) => m.id).join(", ")}). Check fantasy_roster_moves.</p> : null}
       {copyText ? <textarea className={styles.fallback} readOnly value={copyText} onFocus={(e) => e.target.select()} rows={8} /> : null}
