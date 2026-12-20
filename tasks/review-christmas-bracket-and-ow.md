@@ -47,4 +47,94 @@ Slice B items not built yet: the current-matchup choice using AS's real tourname
 Per finding: **Where**, **Scenario** (concrete data that produces the wrong result), **Severity** (blocks merge / fix soon / nit). End with a verdict: ready to merge, ready after fixes, or not ready. Separate "bugs" from "rule questions for Andrew".
 
 ## Findings
-(Codex adds findings here.)
+Codex review, run by Claude through `codex exec -s read-only` on 2026-12-19 (Codex could not run `test:db` or `build` in its sandbox; Claude's own runs passed). Verbatim:
+
+This change adds Christmas bracket suggestions, early matchup decisions, scoreboard W/OW badges, and OW tiebreakers. I found three merge blockers and three follow-up issues.
+
+**Bugs**
+
+1. **“Fill in” can remove saved pairings.**
+   
+   **Where:** [CommissionerClient.jsx:201](/C:/Users/AndrewBreedlove/Documents/VS%20code/frankiefidleristheman/app/commissioner/CommissionerClient.jsx:201), with the suggestion filter at line 340.
+   
+   **Scenario:** Round 1 has saved pairings `1v3` and `2v4`. The bracket marks the expected `1v2` and `3v4` as `differs`, leaving `5v6` and `7v8` eligible for the button. “Fill in” replaces the entire form with those latter pairings. Saving then deletes the previously saved pairings because the save function replaces the window’s rows.
+   
+   **Severity:** **blocks merge**.
+   
+   Preserve saved pairings and fill only available slots with teams that are still unpaired. Add a regression covering mixed saved differences and suggestions.
+
+2. **Provisional bracket scoring declares incomplete results final.**
+   
+   **Where:** [bracketData.js:55](/C:/Users/AndrewBreedlove/Documents/VS%20code/frankiefidleristheman/lib/bracketData.js:55).
+   
+   **Scenario:** An ended round has no recorded result. Team A has four finalized starters totaling 80 and a fifth starter with a missing box score; Team B has a complete 70. The totals-only RPC returns 80–70. The loader sets `complete: true` for every part, declares A the winner, and feeds A into the next round. Missing T1/T2 data can likewise become zero and incorrectly settle a tie.
+   
+   **Severity:** **blocks merge**.
+   
+   Use the canonical completeness and review states. A provisional warning does not make missing data a valid completed result.
+
+3. **Scoreboard W and OW badges can contradict the recorder.**
+   
+   **Where:** [scoreboardFocus.mjs:49](/C:/Users/AndrewBreedlove/Documents/VS%20code/frankiefidleristheman/lib/scoreboardFocus.mjs:49), particularly `ready`, tiebreaker `done`, and `clinchedSide`.
+   
+   **Scenario:** A has five saved starters, four totaling 80, and a fifth whose game says Final but whose box score is missing. B has a complete 70. The scoreboard gives A `ready: true`, `left: 0`, and W; the recorder requires review after the window ends. I reproduced that disagreement directly.
+   
+   Another reproduced case: A has 70 and an unscheduled starter during an open window; B has 80 with a live starter. The scoreboard gives B W, while the recorder waits because both starting fives remain unfinished. Unspecified postponed games have the same problem. Missing or unfinished tiebreaker data can also produce premature OW badges.
+   
+   **Severity:** **blocks merge**.
+   
+   Badge decisions need the same slot states as recording. Saved player IDs and absence of an upcoming/live game do not prove completion.
+
+4. **Badges can change after the result freezes.**
+   
+   **Where:** [scoreboard/page.jsx:75](/C:/Users/AndrewBreedlove/Documents/VS%20code/frankiefidleristheman/app/scoreboard/page.jsx:75), and the `clinchedSide` call at line 126.
+   
+   **Scenario:** A freezes as the starter winner and OW recipient at 81 points, ahead of B’s 80. A later source correction changes A to 79. Stored results correctly retain A, but the scoreboard recomputes badges from current lineup details and switches them to B. A member override is also ignored by the badge calculation.
+   
+   **Severity:** **fix soon**.
+   
+   Use recorded frozen outcomes and effective member overrides when available.
+
+5. **Christmas and playoff results still receive and display OW.**
+   
+   **Where:** [matchup-results.sql:254](/C:/Users/AndrewBreedlove/Documents/VS%20code/frankiefidleristheman/db/matchup-results.sql:254), consumed by [ResultsSection.jsx:72](/C:/Users/AndrewBreedlove/Documents/VS%20code/frankiefidleristheman/app/admin/weeks/ResultsSection.jsx:72).
+   
+   **Scenario:** Capture the existing eight-team Christmas fixture with all starters final. SQL assigns OW, and Admin → Weeks appends `(OW)` without checking the season type. The public scoreboard correctly suppresses it.
+   
+   **Severity:** **fix soon**. This is inherited behavior retained by the changed capture logic.
+   
+   Write `NULL` outside the regular season and guard the display. Standings are not built, so I found no standings consumer currently counting these values.
+
+6. **The scoreboard invents a zero-score exception to OW.**
+   
+   **Where:** [scoreboardFocus.mjs:94](/C:/Users/AndrewBreedlove/Documents/VS%20code/frankiefidleristheman/lib/scoreboardFocus.mjs:94).
+   
+   **Scenario:** All eight teams legitimately finish with zero starter points. Team A wins the T1 comparison. SQL awards A OW, but `overallWinners` returns an empty set because `best <= 0`. The confirmed rule contains no minimum-score requirement.
+   
+   **Severity:** **fix soon**.
+   
+   Remove the zero-score exclusion and update the test that currently requires it.
+
+**Rule question for Andrew**
+
+Does commissioner PIN access explicitly include viewing bracket results and overridden winners? `loadBracket` checks commissioner access correctly, but then exposes result information through service-role reads. The current permission wording permits lineup-entry reads and enumerated commissioner operations. Clarify whether bracket-result reads belong within that scope.
+
+**Other review conclusions**
+
+- The bracket feeders produce the expected Round 4 pairing, **SL v AS (`3v1`)**. Conditional Round 7 and invalid-winner handling look correct.
+- The loader performs reads only. Bracket-load failure is caught, locked windows hide Fill/Save, and saving retains the existing authorization, lock, and version checks.
+- SQL and `decideFromParts` preserve review precedence over early decisions. Their early-decision conditions agree.
+- Recording recaptures before freezing, so corrections before the cutoff can reverse an early decision. Frozen storage retains its scores and OW; the display issue is finding 4.
+- The OW narrowing sequence looks correct for valid canonical states. Slot generation includes configured teams even when their lineup is missing, preventing those teams from silently disappearing from readiness checks.
+- The changed unfinished-at-freeze fixture and tied-through-T2 expectation are appropriate. Missing regressions include findings 1–4 and an early decision reversed by a correction before freeze.
+
+**Verification**
+
+- `npm test`: **290 passed, 0 failed, 4 skipped** on rerun.
+- Local PostgreSQL port `54329` was reachable. `npm run test:db` could not complete because the sandbox blocked PostgreSQL control/log access.
+- `npm run build` was blocked writing `.next/trace`.
+- Escalation attempts returned **“approval request failed.”**
+- Phone layout and assistive-technology behavior were not verified in a browser.
+- No repository files changed. I did not inspect `.next`, `node_modules`, or `out`.
+
+**Verdict: ready after fixes.** Findings **1–3 block merge**.
