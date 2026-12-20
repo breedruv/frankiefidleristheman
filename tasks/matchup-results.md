@@ -373,3 +373,6 @@ Suggested fix: load each confirmation preview's token and displayed scores/resul
 
 `npm run test:db`: 240 passed, 0 failed, 0 skipped. `npm run build`: passed.
 
+
+## Early decision rule (Andrew, 2026-12-19)
+A side with no starter left to play cannot gain points, so a team already ahead of it on starting-five points has won, even with players still to play. Starters only; equal points keep waiting; T1 and T2 still wait for both sides. Built in `lib/matchupResults.mjs`, `lib/matchupDecision.mjs` and `fantasy_decide_matchup` (db/matchup-results.sql, parity-tested). The SQL function must be re-applied in Supabase after merge. A missing box score or lineup still goes to review.

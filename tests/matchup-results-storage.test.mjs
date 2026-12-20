@@ -188,7 +188,7 @@ test('matchup results SQL (isolated local PostgreSQL)', {
     await reset();
     await week('christmas', 2, '2026-12-07', '2026-12-13');
     await eightTeams(2, [70, 60, 50, 40, 30, 20, 10, 5]);
-    await db.query("UPDATE games SET status='12/13 - 7:00 PM EST' WHERE game_id=20500");  // team 5's center never finishes
+    await db.query("UPDATE games SET status='12/13 - 7:00 PM EST' WHERE game_id=20700");  // team 7's center never finishes (team 7 trails, so no early decision)
     await db.query('DELETE FROM fantasy_lineups WHERE fantasy_team_id=8');               // team 8 never saved a lineup
     await record(ET(14, '05:45'));
     assert.equal((await record(ET(14, '06:01'))).frozen, 1, 'the 6:00 run may start a little late');

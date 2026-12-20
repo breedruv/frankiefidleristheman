@@ -186,11 +186,20 @@ BEGIN
     IF p_a->part->>'state' = 'review' OR p_b->part->>'state' = 'review' THEN
       RETURN jsonb_build_object('status', 'review', 'review_reason', 'Missing or stale ' || part || ' data');
     END IF;
+    a_points := (p_a->part->>'points')::INTEGER;
+    b_points := (p_b->part->>'points')::INTEGER;
+    -- Early decision (starters only): a side with no starter left to play cannot gain points, so an opponent already
+    -- ahead of it has clinched the matchup. Equal points keep waiting.
+    IF part = 'starters' AND (p_a->part->>'state' = 'final') <> (p_b->part->>'state' = 'final') THEN
+      IF p_a->part->>'state' = 'final' AND b_points > a_points THEN
+        RETURN jsonb_build_object('status', 'decided', 'decided_by', part, 'winner', (p_b->>'team')::INTEGER);
+      ELSIF p_b->part->>'state' = 'final' AND a_points > b_points THEN
+        RETURN jsonb_build_object('status', 'decided', 'decided_by', part, 'winner', (p_a->>'team')::INTEGER);
+      END IF;
+    END IF;
     IF p_a->part->>'state' <> 'final' OR p_b->part->>'state' <> 'final' THEN
       RETURN jsonb_build_object('status', 'waiting', 'waiting_for', part);
     END IF;
-    a_points := (p_a->part->>'points')::INTEGER;
-    b_points := (p_b->part->>'points')::INTEGER;
     IF a_points <> b_points THEN
       RETURN jsonb_build_object('status', 'decided', 'decided_by', part,
         'winner', CASE WHEN a_points > b_points THEN (p_a->>'team')::INTEGER ELSE (p_b->>'team')::INTEGER END);
