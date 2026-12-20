@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clinchedSide, formatSlot, gameState, liveGameCount, starterSummary } from "../lib/scoreboardFocus.mjs";
+import { clinchedSide, overallWinners, formatSlot, gameState, liveGameCount, starterSummary } from "../lib/scoreboardFocus.mjs";
 
 const row = {
   player_id: 1, team_abbr: "TEX", opponent_abbr: "LOU", is_home: true, played: false,
@@ -105,4 +105,10 @@ test("a leader with starters still to play has clinched when the other side has 
   assert.equal(clinchedSide(ahead, behind), null, "both still have starters to play");
   assert.equal(clinchedSide(done, { ...ahead, ready: false }), null, "a missing starter is review, not a clinch");
   assert.equal(clinchedSide({ ...done, total: 100 }, { ...ahead, total: 100 }), null, "equal points keep waiting");
+});
+
+test("Overall Win goes to the highest starting-five score, ties share it, and zero wins nothing", () => {
+  assert.deepEqual([...overallWinners(new Map([[1, 70], [2, 112], [3, 90]]))], [2]);
+  assert.deepEqual([...overallWinners(new Map([[1, 112], [2, 112], [3, 90]]))], [1, 2]);
+  assert.equal(overallWinners(new Map([[1, 0], [2, 0]])).size, 0);
 });

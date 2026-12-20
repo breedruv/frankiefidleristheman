@@ -8,7 +8,7 @@ import AutoSubmitSelect from "../components/AutoSubmitSelect";
 import LiveRefresh from "../components/LiveRefresh";
 import TodayHighlight from "../components/TodayHighlight";
 import { sampleScoreboard } from "../../lib/sampleScoreboard.mjs";
-import { clinchedSide, formatSlot, liveGameCount, starterSummary } from "../../lib/scoreboardFocus.mjs";
+import { clinchedSide, formatSlot, liveGameCount, overallWinners, starterSummary } from "../../lib/scoreboardFocus.mjs";
 import { chooseCurrentMatchup } from "../../lib/currentMatchup.mjs";
 import { easternGameDay } from "../../lib/liveScoring.mjs";
 import { DRAFT_SEASON } from "../../lib/draftRules.mjs";
@@ -72,6 +72,12 @@ export default async function ScoreboardPage({ searchParams }) {
   const today = isSample ? "2026-11-22" : easternGameDay(new Date()).iso;
   const liveGames = liveGameCount([...lineups.values()]);
 
+  // OW counts only in the regular season, and only when every team is on the board (all eight play each window).
+  const cardTeams = cards.flat();
+  const owTeams = seasonType === "regular" && cardTeams.length === teams.length
+    ? overallWinners(new Map(cardTeams.map((id) => [id, starterSummary(lineups.get(id) || []).total])))
+    : new Set();
+
   const roundOptions = weeks.map((week) => ({
     value: `${week.season_type}:${week.week}`,
     // Short names keep the dates visible on a phone.
@@ -114,7 +120,7 @@ export default async function ScoreboardPage({ searchParams }) {
         {cards.map(([left, right], index) => {
           const sides = [left, right].map((teamId) => {
             const rows = lineups.get(teamId) || [];
-            return { name: teamName.get(teamId) ?? `Team ${teamId}`, bySlot: new Map(rows.map((row) => [row.slot, row])), ...starterSummary(rows) };
+            return { id: teamId, name: teamName.get(teamId) ?? `Team ${teamId}`, bySlot: new Map(rows.map((row) => [row.slot, row])), ...starterSummary(rows) };
           });
           const [a, b] = sides;
           const clinched = clinchedSide(a, b);
@@ -128,19 +134,24 @@ export default async function ScoreboardPage({ searchParams }) {
               </strong>
               <small>{average(side)}</small>
               <small>{remaining(side)}</small>
-              {clinched === key && <small className={styles.clinched}>Clinched</small>}
             </span>
           );
-          const score = (side, other) => (
-            <span className={`${styles.score} ${side.total > other.total ? styles.leading : ""}`}>{side.total}</span>
+          const score = (side, other, key) => (
+            <span className={styles.scoreCell}>
+              <span className={`${styles.score} ${side.total > other.total ? styles.leading : ""}`}>{side.total}</span>
+              <span className={styles.badges}>
+                {clinched === key && <abbr className={styles.badge} title="Clinched: the other side has no starters left to play">In</abbr>}
+                {owTeams.has(side.id) && <abbr className={styles.badge} title="Overall Win: highest starting-five score of all teams this week">OW</abbr>}
+              </span>
+            </span>
           );
           return (
             <details className={styles.matchup} key={`${seasonType}-${weekNumber}-${left}-${right}`} open={openGame === index + 1 || undefined}>
               <summary className={styles.summary}>
                 {teamLabel(a, "a")}
-                {score(a, b)}
+                {score(a, b, "a")}
                 <span className={styles.chevron} aria-hidden="true">▼</span>
-                {score(b, a)}
+                {score(b, a, "b")}
                 {teamLabel(b, "b")}
               </summary>
               <ul className={styles.rows}>
