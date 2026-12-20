@@ -69,6 +69,8 @@ test("left counts starters with an upcoming or live game, not final, no-game or 
     slotRow("T1", "12/5 - 9:00 PM EST")
   ];
   assert.equal(starterSummary(rows).left, 2);
+  const summary = starterSummary(rows);
+  assert.deepEqual([summary.playing, summary.toPlay], [1, 1]);
 });
 
 test("live is true for a live starter or tiebreaker and false otherwise", () => {

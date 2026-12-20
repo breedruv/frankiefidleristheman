@@ -117,7 +117,8 @@ export default async function ScoreboardPage({ searchParams }) {
             return { name: teamName.get(teamId) ?? `Team ${teamId}`, bySlot: new Map(rows.map((row) => [row.slot, row])), ...starterSummary(rows) };
           });
           const [a, b] = sides;
-          const average = (side) => `${side.average === null ? "—" : side.average.toFixed(1)} avg · ${side.left} left`;
+          const average = (side) => `${side.average === null ? "—" : side.average.toFixed(1)} avg`;
+          const remaining = (side) => `${side.playing} playing · ${side.toPlay} to play`;
           const teamLabel = (side) => (
             <span className={styles.team}>
               <strong>
@@ -125,6 +126,7 @@ export default async function ScoreboardPage({ searchParams }) {
                 {side.name}
               </strong>
               <small>{average(side)}</small>
+              <small>{remaining(side)}</small>
             </span>
           );
           const score = (side, other) => (
