@@ -1,7 +1,8 @@
 """Export the player/game list the ML model should project (read-only; nothing is written to the database).
 
-One row per drafted player and upcoming regular game of their college team, with the ids that
-python/import_projections.py needs. Run on any PC that has the Supabase URL and key in .env.local.
+One row per drafted player and upcoming regular game of their college team, with the site's ids, for checking
+that the model's output (scripts/import-projections.js) covers them. Run on any PC that has the Supabase URL and
+key in .env.local.
 
   python python/export_projection_targets.py                 (next 7 days, written to projection_targets.csv)
   python python/export_projection_targets.py --days 14 --out C:/path/targets.csv

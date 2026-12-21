@@ -21,7 +21,7 @@ import { getDraftState } from "../../lib/draftState";
 import { currentTeamPicks, easternToday } from "../../lib/teamRoster";
 import { isLineupLocked, lockLabel } from "../../lib/lineupLock.mjs";
 import CopyProposalButton from "../components/CopyProposalButton";
-import { latestProjections, projectionLabel } from "../../lib/projections.mjs";
+import { latestProjections, projectionLabel, projectionTitle } from "../../lib/projections.mjs";
 
 async function saveLineup(formData) {
   "use server";
@@ -302,10 +302,16 @@ export default async function MatchupPage({ searchParams }) {
   }));
   // Advisory projections (member-only page, server read). A missing table or no rows just means nothing to show.
   const projectionGameIds = [...new Set(weekScheduleAll.map((game) => Number(game.game_id)).filter(Number.isInteger))];
-  const projectionResult = projectionGameIds.length && hasSupabase && supabase
-    ? await supabase.from("player_projections").select("player_id,game_id,projected_pts,model_version,run_at").in("game_id", projectionGameIds)
+  // The view holds only the newest run per player and game, so nightly history never pushes rows past the REST row limit.
+  const projectionResult = projectionGameIds.length && playerIds.length && hasSupabase && supabase
+    ? await supabase.from("player_projections_latest")
+        .select("player_id,game_id,projected_pts,low_pts,high_pts,chance_plays,model_version,run_at")
+        .in("game_id", projectionGameIds).in("player_id", playerIds)
     : { data: [] };
-  const projections = latestProjections(projectionResult.error ? [] : projectionResult.data || []);
+  if (projectionResult.error) console.warn(`Projections unavailable: ${projectionResult.error.message}`);
+  const projectionRowsShown = projectionResult.error ? [] : projectionResult.data || [];
+  const projections = latestProjections(projectionRowsShown);
+  const projectionUpdatedAt = projectionRowsShown.reduce((newest, row) => (!newest || row.run_at > newest ? row.run_at : newest), null);
   const startLocked = isLineupLocked(selectedWeek?.start_date);
   // The /commissioner lock (Lock week button, or the first tip-off of a saved lineup) also freezes the official team lineup.
   // Asking the database records a due automatic lock, as the commissioner page does. Proposals stay under the 1:00 PM rule only.
@@ -365,6 +371,7 @@ export default async function MatchupPage({ searchParams }) {
           value: String(game.game_id),
           label: `${formatShortDate(game.game_date)} ${matchupLabel}${location}${projected ? ` · ${projected}` : ""}`,
           projection_label: projected || null,
+          projection_title: projectionTitle(projection) || null,
           date_label: formatShortDate(game.game_date),
           game_id: game.game_id,
           game_date: game.game_date,
@@ -507,6 +514,11 @@ export default async function MatchupPage({ searchParams }) {
             <h2>Roster</h2>
             <span className="section-subtitle">Players and available games in this scoring window</span>
           </div>
+          {projectionUpdatedAt ? (
+            <p className="section-subtitle">
+              Proj: model points projection with its 80% range, updated {new Date(projectionUpdatedAt).toLocaleString("en-US", { timeZone: "America/New_York", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })} ET. A guide only; it never affects scoring.
+            </p>
+          ) : null}
           <RosterGroup title="Centers" rows={centers} teamAbbrById={teamAbbrByIdObject} opponentOptionsByPlayerId={opponentOptionsByPlayerId} gamesByPlayerId={gameOptionsByPlayerId} />
           <RosterGroup title="Forwards" rows={forwards} teamAbbrById={teamAbbrByIdObject} opponentOptionsByPlayerId={opponentOptionsByPlayerId} gamesByPlayerId={gameOptionsByPlayerId} />
           <RosterGroup title="Guards" rows={guards} teamAbbrById={teamAbbrByIdObject} opponentOptionsByPlayerId={opponentOptionsByPlayerId} gamesByPlayerId={gameOptionsByPlayerId} />

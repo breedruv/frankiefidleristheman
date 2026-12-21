@@ -1,45 +1,42 @@
 # Player projections on /matchup
 
-Builder: Claude. Reviewer: Codex. Status: built on branch `projections` (2026-12-19), local only. `db/player-projections.sql` is NOT applied to Supabase yet; nothing has been imported.
+Builder: Claude. Reviewer: Codex. Status (2026-12-21): first version built on branch `projections` from the main PC (Python CSV importer, points only); combined with the 24/7 PC version on branch `projections-ml` and pushed with Andrew's approval. Codex review still to do.
 
 ## Decisions (Andrew)
 - Projections help AS (Andrew and Sam's team) see what players might score in available games on `/matchup`.
-- Build against a table filled by CSV import first; the live ML model connects later (bottom of `tasks/todo.md`).
 - Projections are advisory only. They never count toward scoring, standings or lineups.
+- 2026-12-19: the ML model runs on the 24/7 PC overnight and writes projections to the site in the morning. It does not run every 5 minutes: live scoring stays the collector's job, and the model only uses completed games.
+- 2026-12-21: combine the two versions with the 24/7 PC design as the base (range and chance stored, no foreign keys, Node importer that reads the model's output directly); keep the main PC's dropdown display and target export; retire the Python importer.
 
 ## Success
-- `player_projections`: one row per player per game: player, game, projected points, model version, run time. Every run is kept (history for accuracy checks later).
-- `/matchup` shows the latest projection next to each available game for AS players; nothing is shown when none exists.
-- A CSV import fills the table and is safe to re-run.
+- `player_projections`: one row per player per game per run (projected points, 10th-90th percentile range, chance he plays, points if he plays, model version, run time). Every run is kept.
+- `/matchup` shows the newest projection in each available-game cell and the lineup game dropdown for AS players; nothing is shown when none exists.
+- The upload is safe to re-run (same file, same `run_at`, no duplicates).
+- Current-window projections are in by about 4 AM ET, before the 1:00 PM lineup lock on a window's first day.
 
-## Steps
-1. Migration for `player_projections` (read for members; writes server-only or service role).
-2. `python/import_projections.py`: reads a CSV, upserts through Supabase REST (same pattern as the other importers).
-3. Matchup page: show latest projection per player and game, AS only.
-4. Tests: import (fixture CSV), latest-run selection, display with and without data.
-5. Docs: `docs/season.md`, `docs/data.md`.
+## What is built
+1. `db/player-projections.sql`: table (key `player_id, game_id, model_version, run_at`; ESPN ids; fantasy season; checks on points and model version), view `player_projections_latest`, service-role only. No foreign keys: the model reads ESPN directly and can see a game or player before the site's tables do, and one missing id must not block a night's upload.
+2. `scripts/import-projections.js`: the path and arguments `live_projections.py --push` already calls. Uploads games from today (Eastern) on; `--dry-run`, `--from`, `--all-dates`.
+3. `lib/projections.mjs`: CSV to rows, newest run per player and game, label and hover text. Tests: `tests/projections.test.mjs`.
+4. Matchup page: reads the view for the AS roster and the window's games; "Proj 14.4 (4-22)" in game cells (hover: chance he plays) and the dropdown; an "updated" line above the roster. A missing table only logs a warning.
+5. 24/7 PC (outside this repo): `ML Points model\live_bundle\run_overnight.cmd` and the "CBB Overnight Projections" task (3:00 AM daily). Details: `docs/ml-handoff.md`.
+6. Kept from the main PC version: `python/export_projection_targets.py` (read-only coverage check). Removed: `python/import_projections.py` and its tests (old CSV format and foreign-key checks).
 
-## CSV columns (draft)
-`player_id` (or name + team), `game_id` (or date + opponent), `projected_pts`, `model_version`, `run_at`.
+## Scheduled task (administrator PowerShell on the 24/7 PC)
+```powershell
+$b = "C:\Users\QBUser\Documents\VS code\CBB Data Collector\ML Points model\live_bundle"
+Register-ScheduledTask -TaskName "CBB Overnight Projections" `
+  -Action (New-ScheduledTaskAction -Execute "$b\run_overnight.cmd" -WorkingDirectory $b) `
+  -Trigger (New-ScheduledTaskTrigger -Daily -At 3:00AM) `
+  -Principal (New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType S4U) `
+  -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 2) -RestartCount 2 -RestartInterval (New-TimeSpan -Minutes 15))
+```
 
-## Notes to run on the ML PC (upload straight to Supabase)
-Do this after the importer exists.
-1. Install Python 3 and `pip install requests python-dotenv`.
-2. Create a local `.env` (never commit it) with `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. The service-role key has full database access: keep it only on that PC and the 24/7 PC.
-3. Have the model write a CSV with the columns above.
-4. Run `python python/import_projections.py path\to\projections.csv` (copy that script and `python/http_utils.py` to the ML PC or clone the repo).
-5. Check rows in Supabase, then check `/matchup`.
-6. Re-running with the same `model_version` and `run_at` must not create duplicates.
-Open: a narrower, insert-only key for the ML PC instead of the service-role key.
+## Open / later
+- A narrower insert-only key for the upload instead of the service-role key.
+- Notification center "Model run" category (failed run, projections older than 36 hours) can read `player_projections.run_at`.
+- Projections for the opponent's players.
+- A re-export from the main PC (`--code-only`) may overwrite `setup.cmd` (pinned to `py -3.14` on the 24/7 PC); `run_overnight.cmd` is not part of the export.
 
-## Open questions
-- How games are identified in the model's output (game id, or date + team).
-- Where the importer lives for the ML PC (this repo, or `College-Basketball`).
-
-## Built (branch `projections`)
-- `db/player-projections.sql`: table, index, server-only policy, public grants revoked. Apply with the Supabase connection after Andrew approves.
-- `python/import_projections.py`: dry run by default, `--apply` writes. Validates every row, checks that player and game ids exist, refuses the whole file on any error, safe to re-run. Tests: `tests/test_import_projections.py`.
-- `lib/projections.mjs` (latest run per player and game; tests in `tests/projections.test.mjs`) and the Matchup page: each roster game cell shows "Proj N pts" and the lineup game dropdown adds the same, only when a projection exists. A missing table or no rows shows nothing.
-- CSV columns: `player_id,game_id,projected_pts,model_version,run_at` (`run_at` optional, UTC when no zone is given).
-- Open: how the model's output identifies games (game id here; a date plus team mapping would need a small step on the ML PC).
-- `python/export_projection_targets.py` (read-only export of the player and game ids to project; tests in `tests/test_export_projection_targets.py`) and `docs/ml-handoff.md` (the steps to run on the ML PC).
+## Review findings
+(Codex)
