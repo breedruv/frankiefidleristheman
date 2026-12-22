@@ -516,7 +516,7 @@ export default async function MatchupPage({ searchParams }) {
           </div>
           {projectionUpdatedAt ? (
             <p className="section-subtitle">
-              Proj: model points projection with its 80% range, updated {new Date(projectionUpdatedAt).toLocaleString("en-US", { timeZone: "America/New_York", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })} ET. A guide only; it never affects scoring.
+              Proj: model points projection, updated {new Date(projectionUpdatedAt).toLocaleString("en-US", { timeZone: "America/New_York", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })} ET. A guide only; it never affects scoring.
             </p>
           ) : null}
           <RosterGroup title="Centers" rows={centers} teamAbbrById={teamAbbrByIdObject} opponentOptionsByPlayerId={opponentOptionsByPlayerId} gamesByPlayerId={gameOptionsByPlayerId} />

@@ -6,7 +6,7 @@ Projections are advisory: they show on `/matchup` for the A/S team and never cou
 1. **Export (main PC):** after a retrain or roster change, `python export_live_bundle.py --dest <24/7 PC bundle> --code-only` copies the model, scripts and draft file to `CBB Data Collector\ML Points model\live_bundle` on the 24/7 PC.
 2. **Overnight run (24/7 PC):** the "CBB Overnight Projections" scheduled task runs `live_bundle\run_overnight.cmd` daily at 3:00 AM ET (about 40 minutes). It collects the night's ESPN box scores into the bundle's own archive, refreshes rosters and schedules, projects the scoring window under way and the next one (`weekly_<start>_games.csv`), and calls the importer for each window.
 3. **Upload:** `node scripts/import-projections.js <weekly_<start>_games.csv> --season 2026 --end <window end>` (called by `live_projections.py --push` from this clone) upserts games from today (Eastern) on into `player_projections`.
-4. **Display:** `/matchup` shows the newest run per player and game as "Proj 14.4 (4-22)" in each roster game cell and in the lineup game dropdown.
+4. **Display:** `/matchup` shows the newest run per player and game as "Proj 14.4 pts" in each roster game cell and in the lineup game dropdown.
 
 It does not run during the day: the model uses completed games only, so reruns before the night's games finish would not change the numbers, and live scoring stays with the collector.
 

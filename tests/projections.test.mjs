@@ -22,8 +22,8 @@ test("bad timestamps are ignored and labels are empty without a projection", () 
   assert.equal(projectionTitle(undefined), "");
 });
 
-test("labels show the range when there is one", () => {
-  assert.equal(projectionLabel({ pts: 14.44, low: 4, high: 21.6 }), "Proj 14.4 (4-22)");
+test("labels show the expected points only, never the range", () => {
+  assert.equal(projectionLabel({ pts: 14.44, low: 4, high: 21.6 }), "Proj 14.4 pts");
   assert.equal(projectionLabel({ pts: 12, low: null, high: null }), "Proj 12.0 pts");
   assert.match(projectionTitle({ pts: 12, chance: 0.98 }), /98% chance he plays/);
 });
