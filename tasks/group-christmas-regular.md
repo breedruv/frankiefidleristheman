@@ -6,6 +6,10 @@ Builds on `tasks/matchup-submit-and-overlap.md` (Part 2 already covers the lineu
 ## Asked by Andrew (2026-12-21)
 Group the Christmas Tournament weeks and the Regular Season weeks together on the Matchup pages, and on the Scoreboard too.
 
+## Confirmed by Andrew (2026-12-21)
+- Dates with no regular-season games (Rounds 1-3, Nov. 30-Dec. 20) show the Christmas games.
+- Once the regular season starts and the competitions overlap, the **Regular Season shows first** and the Christmas Tournament second, because more people follow the regular season. This applies to the Scoreboard and the Matchup page, and replaces the earlier rule that put Christmas first while A/S was alive (`docs/season.md`).
+
 ## Facts (`fantasy_weeks`, 2026)
 Four windows have the same dates in both competitions, so the same college games are scored twice:
 | Dates | Christmas | Regular |
@@ -18,9 +22,9 @@ Rounds 1-3 (Nov. 30-Dec. 20) are Christmas only. Regular Weeks 5-15 and the play
 
 ## Design (recommended)
 - **A "scoring period" is the set of windows with the same start and end date.** Derived from `fantasy_weeks` at read time (no new table, no hard-coded list), the same rule as the overlap plan. Round 7 joins Week 4 only if the round exists. A period of one window looks exactly as it does today.
-- **One picker entry per period.** Example: "Dec 21 - 31 · Crose R4 + Week 1". The current period opens by default. Old links (`season_type` and `week`, or `round=christmas:4`) still work: they open the period that contains that window.
-- **Scoreboard:** one page per period. For an overlapping period, two sections, each with its own heading and its own matchup cards: "Jeff Crose Memorial · Round 4" and "Regular Season · Week 1". Each section reads its own lineups, so a team that entered different lineups for the two competitions shows each correctly. A team knocked out of the tournament appears only in the Regular section. Live count, "Today" highlight and the live dot count each game once across both sections.
-- **Matchup page (display):** one period selector. For an overlapping period the header names both opponents, for example "Christmas R4: vs MB · Regular W1: vs SL". The roster, game cells, KenPom and projections are shared (same dates, same games). The existing Christmas/Regular toggle stays, now only choosing which competition's lineup and opponent the editor is working on.
+- **One picker entry per period.** Example: "Dec 21 - 31 · Crose R4 + Week 1". The current period opens by default, and so does its Regular window when the period overlaps. Old links (`season_type` and `week`, or `round=christmas:4`) still work: they open the period that contains that window.
+- **Scoreboard:** one page per period. For an overlapping period, two sections, Regular first, each with its own heading and its own matchup cards: "Regular Season · Week 1" and "Jeff Crose Memorial · Round 4". A period with Christmas only (Rounds 1-3) shows just the Christmas section. Each section reads its own lineups, so a team that entered different lineups for the two competitions shows each correctly. A team knocked out of the tournament appears only in the Regular section. Live count, "Today" highlight and the live dot count each game once across both sections.
+- **Matchup page (display):** one period selector. For an overlapping period the header names both opponents, Regular first, for example "Regular W1: vs SL · Christmas R4: vs MB". The roster, game cells, KenPom and projections are shared (same dates, same games). The existing Christmas/Regular toggle stays, now only choosing which competition's lineup and opponent the editor is working on; it opens on Regular.
 - **Matchup page (lineup editing):** "Same lineup for both" (default on) as in the overlap plan, Part 2. Not part of the first steps below.
 - **Rules that do not change:** weekly score is the starting five only; OW (Overall Win) shows only in the Regular section and only once all eight teams have no starter left; Christmas results never touch the regular-season record or standings; each window keeps its own lock.
 
@@ -37,7 +41,7 @@ Rounds 1-3 (Nov. 30-Dec. 20) are Christmas only. Regular Weeks 5-15 and the play
 - Tests: period grouping (dates match, Round 7 optional, no group when dates differ), link mapping, one-window periods unchanged.
 
 ## Open questions for Andrew
-1. **Scoreboard order and layout.** Recommended: both sections stacked, Christmas first (matches the Matchup page rule that Christmas leads while A/S is alive), both visible without a click. Alternatives: Regular first (all eight teams always play it), or a Christmas/Regular switch on the page. On a phone, stacked means a long scroll in an overlap week.
+1. ~~Scoreboard order~~ Settled (2026-12-21): Regular first, Christmas second, both stacked. Still open: on a phone, stacked means a long scroll in an overlap week. Keep the Christmas section open, or collapsed under a tap?
 2. **Matchup page:** keep the Christmas/Regular toggle and show both opponents in the header (recommended), or show both lineup editors one under the other.
 3. **After the tournament:** when Christmas ends for a team, hide its Christmas section for that team only (recommended) or show an "Eliminated" card.
 

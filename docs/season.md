@@ -26,7 +26,7 @@ Dashboard, matchup and lineup decisions. Scoring, lock time and calendar rules a
 - A "Highlight today's games" slide switch (right of the round picker) turns the game text yellow for players whose counting game is today (ET game day, which runs to 4 AM) and has not started. Live and finished games keep their usual colors. It is remembered on the device (confirmed 2026-12-08).
 
 ## Matchup selection
-- Current Matchup selection: choose the active scoring window in Eastern time; otherwise select the next upcoming one, or allow advancing to the next matchup once the current game is complete. During overlap, prioritize the Christmas Tournament while A/S remains alive (fewer than two tournament losses); otherwise prioritize Regular Season. Provide a Christmas/Regular toggle during overlap.
+- Current Matchup selection: choose the active scoring window in Eastern time; otherwise select the next upcoming one, or allow advancing to the next matchup once the current game is complete. During overlap, show the Regular Season first and the Christmas Tournament second (Andrew, 2026-12-21; the Scoreboard follows the same order, `tasks/group-christmas-regular.md`). Provide a Christmas/Regular toggle during overlap.
 - Christmas Tournament matchups advance automatically from finalized scoring results, with Andrew/Sam admin controls to manually override a bracket result or next pairing when needed.
 
 ## Matchup lineup workspace (confirmed 2026-11-26)
