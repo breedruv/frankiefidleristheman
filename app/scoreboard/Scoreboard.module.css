@@ -59,11 +59,42 @@
 
 .notice { margin: 0; padding: 1rem; color: var(--muted); }
 
+/* Grouped windows (tasks/group-christmas-regular.md): one section per competition in a scoring period. The section
+   wrapper adds no box, so its cards stay in the board's grid. */
+.section { display: contents; }
+.compHeader { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .1rem .75rem; margin-top: .35rem; padding-bottom: .3rem; border-bottom: 2px solid var(--accent-2); }
+.compHeader h3 { margin: 0; font-family: var(--font-display), "Bebas Neue", sans-serif; font-size: 1.2rem; font-weight: 400; letter-spacing: .1em; text-transform: uppercase; }
+.compHeader span { color: var(--muted); font-size: .75rem; }
+.info { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: .78rem; }
+.info b { color: var(--ink); }
+
+/* The collapsed Christmas section: one line (the matchup and score), a click shows the full scores. */
+.xmas { grid-column: 1 / -1; min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: var(--card); box-shadow: var(--shadow); }
+.xmas[open] { border-color: var(--accent-2); }
+.xmasSummary { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto minmax(0, 1fr); align-items: center; column-gap: .6rem; padding: .6rem .8rem; list-style: none; cursor: pointer; }
+.xmasSummary::-webkit-details-marker { display: none; }
+.xmasSummary:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -3px; }
+.xmasTeam { min-width: 0; overflow: hidden; font-size: 1.05rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.xmasRight { text-align: right; }
+.xmasMany { grid-column: 1 / -1; font-weight: 700; }
+/* Phones: the toggle sits on its own line so the team names keep their room. */
+.toggle { grid-column: 1 / -1; margin-top: .3rem; color: var(--accent-2); font-size: .78rem; font-weight: 700; text-align: center; white-space: nowrap; }
+@media (min-width: 560px) {
+  .xmasSummary { grid-template-columns: minmax(0, 1fr) auto auto auto minmax(0, 1fr) auto; }
+  .toggle { grid-column: auto; margin-top: 0; }
+}
+.hideText { display: none; }
+.xmas[open] .showText { display: none; }
+.xmas[open] .hideText { display: inline; }
+.xmasBody { display: grid; gap: .75rem; padding: .6rem; border-top: 1px solid var(--border); }
+
+
 /* Computers: two matchups across with every player showing. Browsers without
    ::details-content keep the closed cards, which still open on click. */
 @media (min-width: 1000px) {
   .board { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; max-width: 1400px; }
   .heading, .toolbar, .notice { grid-column: 1 / -1; }
+  .xmasBody { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 
   @supports selector(details::details-content) {
     .matchup::details-content { content-visibility: visible; }

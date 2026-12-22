@@ -15,7 +15,7 @@ Dashboard, matchup and lineup decisions. Scoring, lock time and calendar rules a
 - Historical weekly views must show the team, proposals, and data as they stood in that scoring window.
 
 ## Scoreboard
-- Without a chosen phase or week, the scoreboard opens the current (or next) scoring window.
+- The scoreboard groups windows into scoring periods: windows with the same start and end date (Christmas Rounds 4-7 with Regular Weeks 1-4) are one picker entry and one page (`lib/scoringPeriods.mjs`, `tasks/group-christmas-regular.md`). Without a chosen period it opens today's (or the next) period. Each competition is its own section with its own matchups and lineups, Regular first. In an overlap period the Christmas section starts collapsed to one line ("Show scores"); a Christmas-only period shows its games open. Under a Christmas section, "Not in a game this round" lists the teams with no pairing. Older links (`round=phase:week`, `season_type` and `week`) open the period that holds that window; a Christmas link opens the Christmas section.
 - Design for phones first (confirmed 2026-11-30).
 - Design it for the whole league, not around A/S.
 - Show the college team each player is playing.

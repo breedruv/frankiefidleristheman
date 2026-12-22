@@ -9,7 +9,9 @@ import LiveRefresh from "../components/LiveRefresh";
 import TodayHighlight from "../components/TodayHighlight";
 import { sampleScoreboard } from "../../lib/sampleScoreboard.mjs";
 import { formatSlot, liveGameCount, starterSummary } from "../../lib/scoreboardFocus.mjs";
-import { chooseCurrentMatchup } from "../../lib/currentMatchup.mjs";
+import {
+  groupScoringPeriods, periodName, resolvePeriod, unpairedTeams, windowTitle
+} from "../../lib/scoringPeriods.mjs";
 import { easternGameDay } from "../../lib/liveScoring.mjs";
 import { DRAFT_SEASON } from "../../lib/draftRules.mjs";
 import styles from "./Scoreboard.module.css";
@@ -24,58 +26,69 @@ const formatDay = (value) => new Intl.DateTimeFormat("en-US", { month: "short", 
 
 const playerName = (row) => row?.last_name?.trim() || row?.first_name?.trim() || "—";
 
+// One value per query-string key; a repeated key keeps the first.
+const first = (value) => (Array.isArray(value) ? value[0] : value);
+
 export default async function ScoreboardPage({ searchParams }) {
   const params = await searchParams;
   const isSample = process.env.NODE_ENV !== "production" && params?.sample === "scoreboard";
   const sample = isSample ? sampleScoreboard() : null;
   const season = Number(params?.season) || DRAFT_SEASON;
-  // The picker sends "phase:week"; older links send season_type and week.
-  const [roundPhase, roundWeek] = typeof params?.round === "string" ? params.round.split(":") : [];
-  const requestedPhase = roundPhase || (typeof params?.season_type === "string" ? params.season_type : null);
-  const requestedWeek = Number(roundWeek || params?.week);
+  // The ET game day runs until 4am, so a late game stays "today" past midnight. The sample is fixed on Nov. 22.
+  const today = isSample ? "2026-11-22" : easternGameDay(new Date()).iso;
 
   const weeks = isSample
     ? [sample.week]
     : (await Promise.all(PHASES.map((phase) => getFantasyWeekOptions(season, phase)))).flat();
-  // Without a chosen phase or week, open the window being played now (or the next one).
-  const current = isSample ? sample.week : chooseCurrentMatchup({ weeks, phase: requestedPhase });
-  const seasonType = requestedPhase || current?.season_type || "regular";
-  const selectedWeek =
-    weeks.find((week) => week.season_type === seasonType && Number(week.week) === requestedWeek) ||
-    weeks.find((week) => week.season_type === seasonType && Number(week.week) === Number(current?.week)) ||
-    weeks.find((week) => week.season_type === seasonType) ||
-    null;
-  const weekNumber = selectedWeek ? Number(selectedWeek.week) : null;
+  const periods = groupScoringPeriods(weeks);
 
-  const [matchups, teams] = isSample
-    ? [sample.matchups, sample.teams]
-    : await Promise.all([getFantasyMatchups(season, seasonType), getFantasyTeams()]);
+  // The picker sends "period" (the period's start date). Older links send "round=phase:week" or season_type and week.
+  const [roundPhase, roundWeek] = typeof first(params?.round) === "string" ? first(params.round).split(":") : [];
+  const requestedType = roundPhase || (typeof first(params?.season_type) === "string" ? first(params.season_type) : null);
+  const requestedWeek = roundWeek || first(params?.week) || null;
+  const { period, openType } = resolvePeriod(periods, {
+    periodKey: typeof first(params?.period) === "string" ? first(params.period) : null,
+    seasonType: requestedType,
+    week: requestedWeek,
+    day: today
+  });
+
+  const teams = isSample ? sample.teams : await getFantasyTeams();
   const teamName = new Map(teams.map((team) => [team.fantasy_team_id, team.short_code || team.name]));
+  const teamIds = teams.map((team) => team.fantasy_team_id).sort((a, b) => a - b);
 
-  // Each pairing is stored once per team; show it once, lower team number on the left.
-  const pairs = new Map();
-  for (const row of matchups) {
-    if (Number(row.week) !== weekNumber || !row.fantasy_team_id || !row.opponent_fantasy_team_id) continue;
-    const pair = [row.fantasy_team_id, row.opponent_fantasy_team_id].sort((a, b) => a - b);
-    pairs.set(pair.join("-"), pair);
-  }
-  const cards = [...pairs.values()].sort((a, b) => a[0] - b[0]);
+  // One section per window in the period (Regular first, then Christmas). Each reads its own matchups and lineups.
+  const matchupsByType = new Map();
+  const sections = period ? await Promise.all(period.windows.map(async (window) => {
+    const weekNumber = Number(window.week);
+    if (!matchupsByType.has(window.season_type)) {
+      matchupsByType.set(window.season_type, isSample ? sample.matchups : getFantasyMatchups(season, window.season_type));
+    }
+    const matchups = await matchupsByType.get(window.season_type);
+    // Each pairing is stored once per team; show it once, lower team number on the left.
+    const pairs = new Map();
+    for (const row of matchups) {
+      if (Number(row.week) !== weekNumber || !row.fantasy_team_id || !row.opponent_fantasy_team_id) continue;
+      const pair = [row.fantasy_team_id, row.opponent_fantasy_team_id].sort((a, b) => a - b);
+      pairs.set(pair.join("-"), pair);
+    }
+    const cards = [...pairs.values()].sort((a, b) => a[0] - b[0]);
+    const lineups = isSample ? sample.lineupDetails : new Map(await Promise.all(
+      cards.flat().map(async (teamId) => [
+        teamId,
+        await getFantasyLineupDetails({ season, seasonType: window.season_type, week: weekNumber, teamId })
+      ])
+    ));
+    return { window, cards, lineups };
+  })) : [];
 
-  const lineups = isSample ? sample.lineupDetails : new Map(await Promise.all(
-    cards.flat().map(async (teamId) => [
-      teamId,
-      await getFantasyLineupDetails({ season, seasonType, week: weekNumber, teamId })
-    ])
-  ));
-  const openGame = Number(params?.game);
-  // The ET game day runs until 4am, so a late game stays "today" past midnight. The sample is fixed on Nov. 22.
-  const today = isSample ? "2026-11-22" : easternGameDay(new Date()).iso;
-  const liveGames = liveGameCount([...lineups.values()]);
+  const openGame = Number(first(params?.game));
+  const liveGames = liveGameCount(sections.flatMap((section) => [...section.lineups.values()]));
 
-  const roundOptions = weeks.map((week) => ({
-    value: `${week.season_type}:${week.week}`,
+  const periodOptions = periods.map((item) => ({
+    value: item.key,
     // Short names keep the dates visible on a phone.
-    label: `${week.label.replace("Jeff Crose Memorial - ", "Crose ").replace("Regular Season - ", "")} · ${formatDay(week.start_date)} – ${formatDay(week.end_date)}`
+    label: `${periodName(item)} · ${formatDay(item.start_date)} – ${formatDay(item.end_date)}`
   }));
 
   const renderPlayer = (row, slot, side) => (
@@ -86,6 +99,106 @@ export default async function ScoreboardPage({ searchParams }) {
       <span className={`${styles.statusLine} ${styles[slot.state] || ""}`}>{slot.status}</span>
     </div>
   );
+
+  const sidesOf = (lineups, left, right) => [left, right].map((teamId) => {
+    const rows = lineups.get(teamId) || [];
+    return { name: teamName.get(teamId) ?? `Team ${teamId}`, bySlot: new Map(rows.map((row) => [row.slot, row])), ...starterSummary(rows) };
+  });
+  const average = (side) => `${side.average === null ? "—" : side.average.toFixed(1)} avg · ${side.left} left`;
+  const teamLabel = (side) => (
+    <span className={styles.team}>
+      <strong>
+        {side.live && <span className={styles.liveDot} role="img" aria-label="Has a player live" title="Live" />}
+        {side.name}
+      </strong>
+      <small>{average(side)}</small>
+    </span>
+  );
+  const score = (side, other) => (
+    <span className={`${styles.score} ${side.total > other.total ? styles.leading : ""}`}>{side.total}</span>
+  );
+
+  const renderCard = ({ window, lineups }, [left, right], index, { open }) => {
+    const [a, b] = sidesOf(lineups, left, right);
+    return (
+      <details className={styles.matchup} key={`${window.season_type}-${window.week}-${left}-${right}`} open={open || openGame === index + 1 || undefined}>
+        <summary className={styles.summary}>
+          {teamLabel(a)}
+          {score(a, b)}
+          <span className={styles.chevron} aria-hidden="true">▼</span>
+          {score(b, a)}
+          {teamLabel(b)}
+        </summary>
+        <ul className={styles.rows}>
+          {SLOTS.flatMap((slotName) => {
+            const rows = [a.bySlot.get(slotName), b.bySlot.get(slotName)];
+            const [slotA, slotB] = rows.map((row) => formatSlot(row, today));
+            return [
+              slotName === "T1" && <li className={styles.divider} key="divider">Tiebreakers</li>,
+              <li className={styles.row} key={slotName}>
+                {renderPlayer(rows[0], slotA, "")}
+                <span className={styles.slot}>{slotName}</span>
+                {renderPlayer(rows[1], slotB, styles.right)}
+              </li>
+            ];
+          })}
+        </ul>
+      </details>
+    );
+  };
+
+  // In an overlap period the Christmas section starts collapsed to one line (Regular is what most people follow).
+  // An older Christmas link opens it. A Christmas-only period shows its games open.
+  const renderSection = (section) => {
+    const { window, cards, lineups } = section;
+    const christmasOverlap = period.windows.length > 1 && window.season_type === "christmas";
+    const collapsed = christmasOverlap && cards.length > 0;
+    const notPlaying = window.season_type === "christmas" && cards.length > 0 ? unpairedTeams(teamIds, cards) : [];
+    let body;
+    if (cards.length === 0) {
+      body = <p className={`card ${styles.notice}`}>No matchups for this round yet.</p>;
+    } else if (collapsed) {
+      const [a, b] = cards.length === 1 ? sidesOf(lineups, cards[0][0], cards[0][1]) : [];
+      body = (
+        <details className={styles.xmas} open={openType === "christmas" || undefined}>
+          <summary className={styles.xmasSummary}>
+            {a ? (
+              <>
+                <span className={styles.xmasTeam}>{a.live && <span className={styles.liveDot} aria-hidden="true" />}{a.name}</span>
+                {score(a, b)}
+                <span />
+                {score(b, a)}
+                <span className={`${styles.xmasTeam} ${styles.xmasRight}`}>{b.live && <span className={styles.liveDot} aria-hidden="true" />}{b.name}</span>
+              </>
+            ) : (
+              <span className={styles.xmasMany}>{cards.length} matchups</span>
+            )}
+            <span className={styles.toggle}>
+              <span className={styles.showText}>Show scores ▾</span>
+              <span className={styles.hideText}>Hide scores ▴</span>
+            </span>
+          </summary>
+          <div className={styles.xmasBody}>
+            {cards.map((pair, index) => renderCard(section, pair, index, { open: true }))}
+          </div>
+        </details>
+      );
+    } else {
+      body = cards.map((pair, index) => renderCard(section, pair, index, { open: false }));
+    }
+    return (
+      <div className={styles.section} key={`${window.season_type}-${window.week}`}>
+        <div className={styles.compHeader}>
+          <h3>{windowTitle(window)}</h3>
+          <span>{formatDay(window.start_date)} – {formatDay(window.end_date)}</span>
+        </div>
+        {body}
+        {notPlaying.length > 0 && (
+          <p className={styles.info}><b>Not in a game this round:</b> {notPlaying.map((id) => teamName.get(id) ?? `Team ${id}`).join(", ")}</p>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="page">
@@ -99,63 +212,19 @@ export default async function ScoreboardPage({ searchParams }) {
           onClassName={styles.highlightOn}
           toolbarClassName={styles.toolbar}
           buttonClassName={styles.todayButton}
-          toolbar={selectedWeek && (
+          toolbar={period && (
             <AutoSubmitSelect
-              key={`${seasonType}:${weekNumber}`}
-              name="round"
-              options={roundOptions}
-              defaultValue={`${seasonType}:${weekNumber}`}
+              key={period.key}
+              name="period"
+              options={periodOptions}
+              defaultValue={period.key}
               hiddenInputs={{ season, sample: isSample ? "scoreboard" : null }}
               className={styles.picker}
             />
           )}
         >
-        {cards.length === 0 && <p className={`card ${styles.notice}`}>No matchups for this round yet.</p>}
-        {cards.map(([left, right], index) => {
-          const sides = [left, right].map((teamId) => {
-            const rows = lineups.get(teamId) || [];
-            return { name: teamName.get(teamId) ?? `Team ${teamId}`, bySlot: new Map(rows.map((row) => [row.slot, row])), ...starterSummary(rows) };
-          });
-          const [a, b] = sides;
-          const average = (side) => `${side.average === null ? "—" : side.average.toFixed(1)} avg · ${side.left} left`;
-          const teamLabel = (side) => (
-            <span className={styles.team}>
-              <strong>
-                {side.live && <span className={styles.liveDot} role="img" aria-label="Has a player live" title="Live" />}
-                {side.name}
-              </strong>
-              <small>{average(side)}</small>
-            </span>
-          );
-          const score = (side, other) => (
-            <span className={`${styles.score} ${side.total > other.total ? styles.leading : ""}`}>{side.total}</span>
-          );
-          return (
-            <details className={styles.matchup} key={`${seasonType}-${weekNumber}-${left}-${right}`} open={openGame === index + 1 || undefined}>
-              <summary className={styles.summary}>
-                {teamLabel(a)}
-                {score(a, b)}
-                <span className={styles.chevron} aria-hidden="true">▼</span>
-                {score(b, a)}
-                {teamLabel(b)}
-              </summary>
-              <ul className={styles.rows}>
-                {SLOTS.flatMap((slotName) => {
-                  const rows = [a.bySlot.get(slotName), b.bySlot.get(slotName)];
-                  const [slotA, slotB] = rows.map((row) => formatSlot(row, today));
-                  return [
-                    slotName === "T1" && <li className={styles.divider} key="divider">Tiebreakers</li>,
-                    <li className={styles.row} key={slotName}>
-                      {renderPlayer(rows[0], slotA, "")}
-                      <span className={styles.slot}>{slotName}</span>
-                      {renderPlayer(rows[1], slotB, styles.right)}
-                    </li>
-                  ];
-                })}
-              </ul>
-            </details>
-          );
-        })}
+        {!period && <p className={`card ${styles.notice}`}>No matchups for this round yet.</p>}
+        {sections.map(renderSection)}
         </TodayHighlight>
       </section>
     </div>

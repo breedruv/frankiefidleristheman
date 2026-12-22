@@ -1,6 +1,6 @@
 # Plan: group the Christmas Tournament and Regular Season windows (Matchup and Scoreboard)
 
-Status: PLAN, awaiting Andrew's approval. No code written. Builder: Claude. Reviewer: Codex. Full process (new layout on two pages; step 3 touches lineups).
+Status: step 1 (Scoreboard grouping) built on branch `scoreboard-grouped-windows` (2026-12-22), not merged; steps 2 and 3 still plan only. Builder: Claude. Reviewer: Codex. Full process (new layout on two pages; step 3 touches lineups).
 Builds on `tasks/matchup-submit-and-overlap.md` (Part 2 already covers the lineup side of the overlap on `/matchup` and `/commissioner`). This plan adds the grouped view, and adds the Scoreboard, which that plan does not cover.
 
 ## Asked by Andrew (2026-12-21)
@@ -53,6 +53,13 @@ Rounds 1-3 (Nov. 30-Dec. 20) are Christmas only. Regular Weeks 5-15 and the play
 1. ~~Scoreboard order and phone length~~ Settled (2026-12-21/22): Regular first, Christmas second and collapsed under a tap.
 2. **Matchup page:** keep the Christmas/Regular toggle and show both opponents in the header (recommended), or show both lineup editors one under the other.
 3. ~~Teams out of the tournament~~ Settled by the mockup: no card for a team with no game that round; the status line names who is waiting and who is out. Still open: when the tournament ends, does the Christmas section and its status line disappear from later periods (recommended), or stay with the final result?
+
+## Built: step 1, Scoreboard (2026-12-22)
+- `lib/scoringPeriods.mjs` (tests: `tests/scoringPeriods.test.mjs`): groups windows by identical dates, Regular first; picks today's period; maps old links; lists teams with no pairing.
+- `app/scoreboard/page.jsx` and `Scoreboard.module.css`: picker is one entry per period (`?period=<start date>`); one section per competition, each reading its own matchups and lineups; Christmas collapsed in an overlap period (opens on a click, or from an older Christmas link); phone shows the toggle on its own line.
+- Checked on localhost with real data on desktop and a 390px phone: all 20 periods, old links, a bad period key.
+- Differences from the mockup: section headings show for every period (as in the mockup); the Waiting/Out line is a plain "Not in a game this round: ..." because the bracket logic (slice B of `tasks/matchup-results.md`) is not built, so the page cannot yet say who is eliminated or waiting. Round 7 is shown even when not needed, and an unset Round 5-7 shows "No matchups for this round yet."
+- No database change.
 
 ## Plan check (Codex adds gaps and risks below; no code changes)
 (empty)
