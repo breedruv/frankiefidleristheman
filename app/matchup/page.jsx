@@ -16,7 +16,8 @@ import { normalizeTeam } from "../../lib/draftRules.mjs";
 import RosterGroup from "../components/RosterGroup";
 import LineupSelector from "../components/LineupSelector";
 import { currentMember } from "../../lib/auth";
-import { chooseCurrentMatchup } from "../../lib/currentMatchup.mjs";
+import { currentPeriod, groupScoringPeriods, periodByKey, periodName, periodOfWindow, windowShortName } from "../../lib/scoringPeriods.mjs";
+import AutoSubmitSelect from "../components/AutoSubmitSelect";
 import { getDraftState } from "../../lib/draftState";
 import { currentTeamPicks, easternToday } from "../../lib/teamRoster";
 import { isLineupLocked, lockLabel } from "../../lib/lineupLock.mjs";
@@ -188,19 +189,28 @@ export default async function MatchupPage({ searchParams }) {
   const resolvedSearchParams = await searchParams;
   const season = Number(resolvedSearchParams?.season) || 2026;
   const savedWeeksByPhase = await Promise.all(["christmas", "regular", "playoffs"].map((phase) => getFantasyWeekOptions(season, phase)));
-  const allWeeks = savedWeeksByPhase.flat();
-  const currentWindow = chooseCurrentMatchup({ weeks: allWeeks });
-  const requestedPhase = typeof resolvedSearchParams?.season_type === "string" ? resolvedSearchParams.season_type : null;
-  const seasonType = requestedPhase || currentWindow?.season_type || "regular";
-  const rawWeekOptions = savedWeeksByPhase[["christmas", "regular", "playoffs"].indexOf(seasonType)] || [];
-  const weekOptions = rawWeekOptions.map((week) => ({
-    ...week,
-    week: Number(week.week)
-  }));
-  const phaseWindow = seasonType === currentWindow?.season_type ? currentWindow : chooseCurrentMatchup({ weeks: allWeeks, phase: seasonType });
-  const selectedWeekNumber = Number(resolvedSearchParams?.week) || phaseWindow?.week || weekOptions[0]?.week || null;
-  const selectedWeek = weekOptions.find((week) => week.week === selectedWeekNumber) || null;
-  const matchups = await getFantasyMatchups(season, seasonType);
+  const allWeeks = savedWeeksByPhase.flat().map((week) => ({ ...week, week: Number(week.week) }));
+  // One list of scoring periods in date order (windows with the same dates are one entry, Regular first), as on the
+  // Scoreboard (tasks/group-christmas-regular.md). A link that names a window (season_type and week: saves, lineup
+  // links) opens exactly that window. Otherwise the picker's period opens on its first window (Regular), or the
+  // competition named by season_type when the period has it. With neither, today's (or the next) period.
+  const periods = groupScoringPeriods(allWeeks);
+  const requestedType = typeof resolvedSearchParams?.season_type === "string" ? resolvedSearchParams.season_type : null;
+  const requestedWeek = Number(resolvedSearchParams?.week) || null;
+  const linkedPeriod = requestedType && requestedWeek ? periodOfWindow(periods, requestedType, requestedWeek) : null;
+  const period = linkedPeriod
+    || periodByKey(periods, typeof resolvedSearchParams?.period === "string" ? resolvedSearchParams.period : null)
+    || currentPeriod(periods, easternToday());
+  const selectedWeek = (linkedPeriod && period.windows.find((week) => week.season_type === requestedType && week.week === requestedWeek))
+    || (requestedType && period?.windows.find((week) => week.season_type === requestedType))
+    || period?.windows[0]
+    || null;
+  const seasonType = selectedWeek?.season_type || "regular";
+  const selectedWeekNumber = selectedWeek?.week ?? null;
+  const matchupsByType = new Map(await Promise.all(
+    [...new Set((period?.windows || []).map((week) => week.season_type))].map(async (type) => [type, await getFantasyMatchups(season, type)])
+  ));
+  const matchups = matchupsByType.get(seasonType) || [];
   const fantasyTeams = await getFantasyTeams();
   const teamId = fantasyTeams.find((team) => normalizeTeam(team.short_code) === "AS")?.fantasy_team_id ?? null;
   const ncaaTeams = await getNcaaTeams();
@@ -220,6 +230,11 @@ export default async function MatchupPage({ searchParams }) {
   const opponentName = currentMatchup
     ? teamNameById.get(currentMatchup.opponent_fantasy_team_id) ?? `Team ${currentMatchup.opponent_fantasy_team_id}`
     : null;
+  // In an overlap period both competitions' opponents are shown on the competition tabs.
+  const opponentIn = (week) => {
+    const row = (matchupsByType.get(week.season_type) || []).find((item) => item.week === week.week && item.fantasy_team_id === teamId);
+    return row ? teamNameById.get(row.opponent_fantasy_team_id) ?? `Team ${row.opponent_fantasy_team_id}` : null;
+  };
 
   const draftState = await getDraftState();
   const teamPicks = await currentTeamPicks({
@@ -392,24 +407,29 @@ export default async function MatchupPage({ searchParams }) {
           <h2>Fantasy Matchup</h2>
           <span className="section-subtitle">{selectedWeek ? `${selectedWeek.label} · ${formatDate(selectedWeek.start_date)}–${formatDate(selectedWeek.end_date)}` : "Select a scoring window"}</span>
         </div>
-        <form className="week-picker" method="get">
-          <input type="hidden" name="season" value={season} />
-          <select name="season_type" defaultValue={seasonType}>
-            <option value="christmas">Christmas Tournament</option>
-            <option value="regular">Regular Season</option>
-          </select>
-          <select name="week" defaultValue={selectedWeekNumber ?? ""}>
-            {weekOptions.map((week) => (
-              <option key={`${week.season}-${week.week}`} value={week.week}>
-                {`${week.label} (${formatDate(week.start_date)} -> ${formatDate(week.end_date)})`}
-              </option>
-            ))}
-          </select>
-          <button className="ghost-pill" type="submit">Apply</button>
-        </form>
+        <AutoSubmitSelect
+          key={`${period?.key}-${seasonType}`}
+          className="week-picker"
+          name="period"
+          options={periods.map((item) => ({ value: item.key, label: `${periodName(item)} (${formatDate(item.start_date)} -> ${formatDate(item.end_date)})` }))}
+          defaultValue={period?.key ?? ""}
+          hiddenInputs={{ season }}
+        />
+        {period && period.windows.length > 1 ? (
+          <div className="lineup-view-switch" role="group" aria-label="Competition">
+            {period.windows.map((week) => {
+              const opponent = opponentIn(week);
+              return (
+                <a key={`${week.season_type}-${week.week}`} className={week.season_type === seasonType && week.week === selectedWeekNumber ? "solid-pill" : "ghost-pill"} href={`/matchup?season=${season}&season_type=${week.season_type}&week=${week.week}&view=${selectedView}`}>
+                  {`${windowShortName(week)}${opponent ? ` · vs ${opponent}` : ""}`}
+                </a>
+              );
+            })}
+          </div>
+        ) : null}
         <p className="section-subtitle">
           {selectedWeek
-            ? `Week ${selectedWeek.week}: ${formatDate(selectedWeek.start_date)} -> ${formatDate(selectedWeek.end_date)}`
+            ? `${windowShortName(selectedWeek)}: ${formatDate(selectedWeek.start_date)} -> ${formatDate(selectedWeek.end_date)}`
             : "PPG excludes games with MIN = 0."}
         </p>
       </section>
@@ -419,7 +439,7 @@ export default async function MatchupPage({ searchParams }) {
             <h2>{selectedView === "proposal" ? `${member || "My"} Proposal` : "A/S Team Lineup"}</h2>
             <span className="section-subtitle">
               {opponentName
-                ? `Week ${selectedWeekNumber} vs ${opponentName}`
+                ? `${windowShortName(selectedWeek)} vs ${opponentName}`
                 : "Matchup scoring will appear once lineups are recorded."}
             </span>
           </div>

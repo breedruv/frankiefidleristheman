@@ -26,7 +26,7 @@ Dashboard, matchup and lineup decisions. Scoring, lock time and calendar rules a
 - A "Highlight today's games" slide switch (right of the round picker) turns the game text yellow for players whose counting game is today (ET game day, which runs to 4 AM) and has not started. Live and finished games keep their usual colors. It is remembered on the device (confirmed 2026-12-08).
 
 ## Matchup selection
-- Current Matchup selection: choose the active scoring window in Eastern time; otherwise select the next upcoming one, or allow advancing to the next matchup once the current game is complete. During overlap, show the Regular Season first and the Christmas Tournament second (Andrew, 2026-12-21; the Scoreboard follows the same order, `tasks/group-christmas-regular.md`). Provide a Christmas/Regular toggle during overlap.
+- Current Matchup selection: one picker lists the scoring periods in date order, the same list as the Scoreboard (windows with the same dates are one entry, e.g. "Week 1 + Crose Round 4"; `lib/scoringPeriods.mjs`). It opens today's (or the next) period. A period opens on its Regular window; in an overlap period, tabs under the picker ("Week 1 · vs SL", "Crose Round 4 · vs SL") switch to the Christmas window, and each save, lock and link still names one window (`season_type` and `week`). Regular first, Christmas second (Andrew, 2026-12-21; `tasks/group-christmas-regular.md`).
 - Christmas Tournament matchups advance automatically from finalized scoring results, with Andrew/Sam admin controls to manually override a bracket result or next pairing when needed.
 
 ## Matchup lineup workspace (confirmed 2026-11-26)

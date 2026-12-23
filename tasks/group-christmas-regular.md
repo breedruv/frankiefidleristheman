@@ -61,6 +61,11 @@ Rounds 1-3 (Nov. 30-Dec. 20) are Christmas only. Regular Weeks 5-15 and the play
 - Differences from the mockup: section headings show for every period (as in the mockup); the Waiting/Out line is a plain "Not in a game this round: ..." because the bracket logic (slice B of `tasks/matchup-results.md`) is not built, so the page cannot yet say who is eliminated or waiting. Round 7 is shown even when not needed, and an unset Round 5-7 shows "No matchups for this round yet."
 - No database change.
 
+## Built: step 2, Matchup page (2026-12-22, branch `matchup-grouped-windows`)
+- The two lists (competition, then week) are one period list, the same order and labels as the Scoreboard. It opens on today's period, Regular first.
+- In an overlap period, tabs under the picker show both competitions with the opponent ("Week 1 · vs SL", "Crose Round 4 · vs SL"); the selected one drives the roster, lineup editor, locks and saves exactly as before. Links and forms that name `season_type` and `week` open that exact window.
+- Not done: one "same lineup for both" save (step 3), and the heading still shows one competition at a time.
+
 ## Plan check (Codex adds gaps and risks below; no code changes)
 (empty)
 
