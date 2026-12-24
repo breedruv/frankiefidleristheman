@@ -149,3 +149,26 @@ Does commissioner PIN access explicitly include viewing bracket results and over
 6. **Zero-score exception removed:** an all-zero week still has an OW, decided by T1, then T2, like any tie.
 Open for Andrew: whether a commissioner PIN holder may see the bracket results on `/commissioner` (left as is).
 Verification after the fixes: `npm test` 322 pass; `npm run test:db` 367 pass with 2 browser tests that failed once while the whole suite ran and passed on rerun (timing under load); build compiled.
+
+## Re-review (Codex, 2026-12-24, on 9fcfd733)
+
+**Verdict: needs fixes.** Reviewed `main...ow-tiebreak` at `9fcfd733`. No files changed.
+
+| Earlier finding | Status | Evidence |
+|---|---|---|
+| 1. Fill-in removes saved pairings | **Fixed** | `lib/matchupRules.mjs:88` preserves existing slots and adds only unpaired teams to empty slots. Regression covers the original mixed-pairing scenario. |
+| 2. Provisional bracket treats incomplete scores as final | **Fixed** | `lib/bracketData.js:49` reads canonical `fantasy_slot_states`; `partsByTeam` preserves review/waiting precedence and `decideFromParts` decides the result. |
+| 3. Badges contradict recorder | **Partly fixed** | `lib/scoreboardFocus.mjs:50` still treats non-null points as proof of a final box score. But `db/schema.sql:919` supplies `COALESCE(pg.pts, lpg.pts)`. A Final game retaining live points while its box score is missing can still produce W/OW; the recorder waits or requires review. Explicitly selected postponed games also remain unfinished here until the window ends, while SQL treats them as final immediately. |
+| 4. Frozen results and overrides ignored | **Partly fixed** | Frozen reads now preserve recorded winners/OW. However, `app/scoreboard/page.jsx:115` discards every **unfrozen** result, including member overrides. If Andrew overrides a live 80–70 result to the trailing team, the scoreboard still awards W to the leader. Lines 120–123 also fall back to recalculating frozen outcomes after a read failure. |
+| 5. Christmas/playoffs receive OW | **Fixed** | `db/matchup-results.sql:256` writes NULL outside regular season; `app/admin/weeks/ResultsSection.jsx:72` guards the display. Per your update, capture SQL is already applied. |
+| 6. Zero-score OW exception | **Fixed** | `overallWinners` no longer excludes zero. JavaScript and database regressions cover all-zero starter totals decided by T1. |
+
+Additional problem introduced by the frozen-result fix:
+
+- **P2 — A recorded win transfers to a different opponent.** [lib/scoreboardBadges.mjs:20](<C:/Users/AndrewBreedlove/Documents/VS code/frankiefidleristheman/lib/scoreboardBadges.mjs:20>) reduces recorded matchup results to team IDs without checking the displayed pairing. If frozen `1v2` records team 1 winning, then a backend correction pairs `1v3`, the retained old result gives team 1 a W on `1v3`, even when the new pairing’s recorded result requires review. Reproduced directly. Match recorded results to each displayed pair.
+
+The commissioner PIN permission question remains unresolved; access checks are present, but the documented scope still does not explicitly include bracket-result reads.
+
+`npm test`: **300 passed, 1 failed, 4 skipped**. The failure was browser startup denied temporary-directory creation. Database suites and build were not run.
+
+Automatic approval review rejected the outside-sandbox test retry with **“approval request failed.”**
