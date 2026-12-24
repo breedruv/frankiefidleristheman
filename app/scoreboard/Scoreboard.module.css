@@ -45,13 +45,13 @@
 .row { display: grid; grid-template-columns: minmax(0, 1fr) 1.6rem minmax(0, 1fr); align-items: center; column-gap: .4rem; padding: .55rem .6rem; border-bottom: 1px solid var(--border); }
 .row:last-child { border-bottom: 0; }
 /* Each side: name and points on one line (points toward the middle), game details underneath. */
-.player { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name points" "matchup matchup" "status status"; align-items: center; column-gap: .35rem; min-width: 0; }
+.player { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name points" "matchup matchup" "status status" "proj proj"; align-items: center; column-gap: .35rem; min-width: 0; }
 .player strong { grid-area: name; overflow-wrap: break-word; font-size: .9rem; line-height: 1.2; }
 .player b { grid-area: points; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 .player span { color: var(--muted); font-size: .74rem; line-height: 1.4; }
 .matchupLine { grid-area: matchup; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .statusLine { grid-area: status; }
-.right { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "points name" "matchup matchup" "status status"; text-align: right; }
+.right { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "points name" "matchup matchup" "status status" "proj proj"; text-align: right; }
 .slot { color: var(--muted); font-size: .68rem; font-weight: 800; text-align: center; }
 .player .live { color: #ff6b5b; font-weight: 700; }
 .player .final { color: var(--ink); }
@@ -104,10 +104,11 @@
 
   /* Two lines per player so all four matchups stay compact. The tip time stays whole; long opponent names shorten. */
   .row { padding-block: .35rem; }
-  .player { grid-template-columns: minmax(0, max-content) auto 1fr auto; grid-template-areas: "name name name points" "matchup status . points"; }
-  .right { grid-template-columns: auto 1fr auto minmax(0, max-content); grid-template-areas: "points name name name" "points . status matchup"; }
+  .player { grid-template-columns: minmax(0, max-content) auto 1fr auto; grid-template-areas: "name name name points" "matchup status . points" "proj proj proj points"; }
+  .right { grid-template-columns: auto 1fr auto minmax(0, max-content); grid-template-areas: "points name name name" "points . status matchup" "points proj proj proj"; }
   .statusLine { white-space: nowrap; }
 }
 /* Andrew and Sam only: projected starting-five totals and win chance, one line under the score. */
 .outlook { grid-column: 1 / -1; margin-top: .35rem; color: var(--muted); font-size: .74rem; text-align: center; }
 .outlook b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.projLine { grid-area: proj; white-space: nowrap; color: var(--accent-2) !important; font-weight: 700; }

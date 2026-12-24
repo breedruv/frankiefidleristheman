@@ -6,7 +6,7 @@ import {
 } from "../../lib/queries";
 import { currentMember } from "../../lib/auth";
 import { supabase } from "../../lib/supabase";
-import { latestProjections } from "../../lib/projections.mjs";
+import { latestProjections, projectionLabel } from "../../lib/projections.mjs";
 import { percentLabel, sideEstimate, winChance } from "../../lib/winChance.mjs";
 import AutoSubmitSelect from "../components/AutoSubmitSelect";
 import LiveRefresh from "../components/LiveRefresh";
@@ -119,6 +119,9 @@ export default async function ScoreboardPage({ searchParams }) {
       <b>{slot.points}</b>
       <span className={styles.matchupLine}>{slot.matchup}</span>
       <span className={`${styles.statusLine} ${styles[slot.state] || ""}`}>{slot.status}</span>
+      {showProjections && ["upcoming", "live"].includes(slot.state) && projectionFor(row) ? (
+        <span className={styles.projLine} title="Model projection. A guide only; it never affects scoring.">{projectionLabel(projectionFor(row))}</span>
+      ) : null}
     </div>
   );
 
