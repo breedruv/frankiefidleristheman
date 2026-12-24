@@ -22,6 +22,7 @@ Dashboard, matchup and lineup decisions. Scoring, lock time and calendar rules a
 - Show colleges by their ESPN abbreviation (confirmed 2026-11-30).
 - Starter average divides by starters who have played in the scoring window, not always five.
 - Phones: matchups start closed and open on tap.
+- Win chance (Andrew and Sam signed in only; not PIN holders, never shown to others; requested 2026-12-24): each matchup card shows both starting fives' projected totals and each side's chance to win. Finished games count as actual points, live games keep at least the points scored, upcoming games use the model projection with a spread from its 10th/90th percentiles (`lib/winChance.mjs`). Starting five only, as the scoring rule says; T1/T2 tiebreaks are not modeled. Advisory; never affects scoring.
 - Computers (1000px and wider): two matchups across with every player showing (confirmed 2026-11-30).
 - A "Highlight today's games" slide switch (right of the round picker) turns the game text yellow for players whose counting game is today (ET game day, which runs to 4 AM) and has not started. Live and finished games keep their usual colors. It is remembered on the device (confirmed 2026-12-08).
 

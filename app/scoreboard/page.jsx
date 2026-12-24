@@ -4,6 +4,10 @@ import {
   getFantasyTeams,
   getFantasyLineupDetails
 } from "../../lib/queries";
+import { currentMember } from "../../lib/auth";
+import { supabase } from "../../lib/supabase";
+import { latestProjections } from "../../lib/projections.mjs";
+import { percentLabel, sideEstimate, winChance } from "../../lib/winChance.mjs";
 import AutoSubmitSelect from "../components/AutoSubmitSelect";
 import LiveRefresh from "../components/LiveRefresh";
 import TodayHighlight from "../components/TodayHighlight";
@@ -82,6 +86,24 @@ export default async function ScoreboardPage({ searchParams }) {
     return { window, cards, lineups };
   })) : [];
 
+  // Projected totals and win chance: Andrew's and Sam's accounts only (a commissioner PIN is not enough).
+  const member = isSample ? null : await currentMember();
+  const showProjections = member === "Andrew" || member === "Sam";
+  let projections = new Map();
+  if (showProjections && supabase) {
+    const rows = sections.flatMap((section) => [...section.lineups.values()].flat()).filter((row) => row.player_id && row.game_date);
+    const playerIds = [...new Set(rows.map((row) => Number(row.player_id)))];
+    const dates = rows.map((row) => row.game_date).sort();
+    if (playerIds.length) {
+      const { data, error } = await supabase.from("player_projections_latest")
+        .select("player_id,game_date,projected_pts,low_pts,high_pts,chance_plays,model_version,run_at")
+        .in("player_id", playerIds).gte("game_date", dates[0]).lte("game_date", dates[dates.length - 1]);
+      if (error) console.warn(`Projections unavailable: ${error.message}`);
+      else projections = latestProjections((data || []).map((row) => ({ ...row, game_id: row.game_date })));
+    }
+  }
+  const projectionFor = (row) => projections.get(`${row.player_id}:${row.game_date}`);
+
   const openGame = Number(first(params?.game));
   const liveGames = liveGameCount(sections.flatMap((section) => [...section.lineups.values()]));
 
@@ -120,6 +142,23 @@ export default async function ScoreboardPage({ searchParams }) {
 
   const renderCard = ({ window, lineups }, [left, right], index, { open }) => {
     const [a, b] = sidesOf(lineups, left, right);
+    let outlook = null;
+    if (showProjections) {
+      const estimateA = sideEstimate(lineups.get(left) || [], projectionFor);
+      const estimateB = sideEstimate(lineups.get(right) || [], projectionFor);
+      const chanceA = winChance(estimateA, estimateB);
+      const settled = estimateA.sd === 0 && estimateB.sd === 0;
+      const complete = estimateA.known && estimateB.known;
+      outlook = (
+        <span className={styles.outlook} title="Model projection of each starting five. A guide only; it never affects scoring.">
+          {complete ? (
+            <>
+              <b>{percentLabel(chanceA, settled)}</b> {a.name} · proj {estimateA.mean.toFixed(0)}–{estimateB.mean.toFixed(0)} · {b.name} <b>{percentLabel(1 - chanceA, settled)}</b>
+            </>
+          ) : "Projection incomplete: some starters have no model projection yet"}
+        </span>
+      );
+    }
     return (
       <details className={styles.matchup} key={`${window.season_type}-${window.week}-${left}-${right}`} open={open || openGame === index + 1 || undefined}>
         <summary className={styles.summary}>
@@ -128,6 +167,7 @@ export default async function ScoreboardPage({ searchParams }) {
           <span className={styles.chevron} aria-hidden="true">▼</span>
           {score(b, a)}
           {teamLabel(b)}
+          {outlook}
         </summary>
         <ul className={styles.rows}>
           {SLOTS.flatMap((slotName) => {
