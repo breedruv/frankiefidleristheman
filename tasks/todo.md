@@ -3,16 +3,19 @@
 Rule: one **Current task** at a time. New ideas go to **Later**, not into the current task. If something time-sensitive interrupts: commit work in progress to its feature branch with a `WIP:` message, add a line under **Paused** (reason + exact next step), do the urgent task on its own branch, then resume the paused task before anything new.
 
 ## Current task
-**Commissioner lock on the Matchup page** (`tasks/commissioner-lock-matchup.md`): plan written, waiting for Andrew's approval and the Codex plan check. Done when: a window locked on `/commissioner` refuses team-lineup saves on `/matchup`, the editor shows why, and the tests pass.
+**Christmas bracket suggestions and early decision (slice B)** on branch `christmas-bracket-b` (not merged): bracket logic, `/commissioner` suggestions, early-decision rule (function applied in Supabase 2026-12-19), scoreboard W/OW badges. Still to do: current-matchup choice using AS's real tournament losses, the no-write test for public pages, Codex review, Andrew approves the merge. Done when: Round 4 suggestions show correctly on `/commissioner`, the tests and build pass, and Codex has reviewed.
 
-Just finished: notification center slices A, B and C (digest, lineup reminder, always-on alerts), projections table and display, access and security audit pass 1, home and `/matchup` page reviews, `audit-fixes-1` (merged and pushed).
-
-Done 2026-12-19: 1:00 PM lineup lock; game-date sync (triggers live, 0 mismatches); Claude agents; Matchup page fixes; ops channel; collector PC updated and running from a git clone (report on `collector-ops`).
+Just finished: commissioner lock on `/matchup` (merged), Monday-readiness assignment for the collector PC (pushed; waiting for the PC session and a collector restart).
 
 ## Paused
 (none)
 
 ## Next, in order
+0. **Scoreboard and bracket follow-ups** (Andrew, 2026-12-19), each its own task, in this order:
+   - **A. (built on branch `ow-tiebreak`; SQL applied in Supabase 2026-12-19; branch not merged) OW tie goes to tiebreakers** like a normal game (rule change: `AGENTS.md`, `fantasy_results_capture`/OW SQL, JS, scoreboard). Open: three or more tied teams, and a tie through T2.
+   - **B. Game context labels** ("Winners bracket final", "Losers bracket", Round 6 final and so on) on Christmas games, from `lib/bracket.mjs`.
+   - **C. Who plays next** on the scoreboard and Matchup page: the next scheduled opponent, including idle teams waiting for a bracket slot.
+   - **D. Bracket view** page for the Christmas Tournament (part of the Christmas Tournament page).
 1. **Submit from `/matchup` and the Christmas/Regular overlap** (`tasks/matchup-submit-and-overlap.md`): after the commissioner-lock plan, which it builds on. Plan written; Andrew approves first.
 2. Collector PC: confirm the date check after the 4 AM and 5 AM runs on the new code; make `collector\setup.ps1` work from a git clone, or document the manual steps (`docs/collector.md`).
 3. Claude agents: try `frontend`, `backend`, `qa-reviewer` in a fresh session; add `draft` and `roster` later.

@@ -8,7 +8,12 @@ export const DECISION_CASES = [
   [side(1, 80, [8, 'final']), side(2, 80, [9, 'final']), { status: 'decided', decided_by: 't1', winner: 2 }],
   [side(1, 80, [9, 'final'], [3, 'final']), side(2, 80, [9, 'final'], [1, 'final']), { status: 'decided', decided_by: 't2', winner: 1 }],
   [side(1, 80, [9, 'final'], [3, 'final']), side(2, 80, [9, 'final'], [3, 'final']), { status: 'review', review_reason: 'Tied through T2' }],
-  [side(1, 70, [0, 'waiting'], [0, 'waiting'], 'waiting'), side(2, 50), { status: 'waiting', waiting_for: 'starters' }],
+  // Early decision: the side that is finished cannot gain points, so a leader with players still to play has clinched.
+  [side(1, 70, [0, 'waiting'], [0, 'waiting'], 'waiting'), side(2, 50), { status: 'decided', decided_by: 'starters', winner: 1 }],
+  [side(1, 50, [0, 'waiting'], [0, 'waiting'], 'waiting'), side(2, 70), { status: 'waiting', waiting_for: 'starters' }],
+  [side(1, 70, [0, 'waiting'], [0, 'waiting'], 'waiting'), side(2, 70), { status: 'waiting', waiting_for: 'starters' }],
+  [side(1, 60, [0, 'waiting'], [0, 'waiting'], 'waiting'), side(2, 90, [0, 'final'], [0, 'final'], 'waiting'), { status: 'waiting', waiting_for: 'starters' }],
+  [side(1, 90, [0, 'waiting'], [0, 'waiting'], 'waiting'), side(2, 60, [0, 'final'], [0, 'final'], 'review'), { status: 'review', review_reason: 'Missing or stale starters data' }],
   [side(1, 80, [4, 'waiting']), side(2, 80), { status: 'waiting', waiting_for: 't1' }],
   // T1 still running does not matter once the starters differ.
   [side(1, 81, [4, 'waiting']), side(2, 80), { status: 'decided', decided_by: 'starters', winner: 1 }],

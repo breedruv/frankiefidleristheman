@@ -186,11 +186,20 @@ BEGIN
     IF p_a->part->>'state' = 'review' OR p_b->part->>'state' = 'review' THEN
       RETURN jsonb_build_object('status', 'review', 'review_reason', 'Missing or stale ' || part || ' data');
     END IF;
+    a_points := (p_a->part->>'points')::INTEGER;
+    b_points := (p_b->part->>'points')::INTEGER;
+    -- Early decision (starters only): a side with no starter left to play cannot gain points, so an opponent already
+    -- ahead of it has clinched the matchup. Equal points keep waiting.
+    IF part = 'starters' AND (p_a->part->>'state' = 'final') <> (p_b->part->>'state' = 'final') THEN
+      IF p_a->part->>'state' = 'final' AND b_points > a_points THEN
+        RETURN jsonb_build_object('status', 'decided', 'decided_by', part, 'winner', (p_b->>'team')::INTEGER);
+      ELSIF p_b->part->>'state' = 'final' AND a_points > b_points THEN
+        RETURN jsonb_build_object('status', 'decided', 'decided_by', part, 'winner', (p_a->>'team')::INTEGER);
+      END IF;
+    END IF;
     IF p_a->part->>'state' <> 'final' OR p_b->part->>'state' <> 'final' THEN
       RETURN jsonb_build_object('status', 'waiting', 'waiting_for', part);
     END IF;
-    a_points := (p_a->part->>'points')::INTEGER;
-    b_points := (p_b->part->>'points')::INTEGER;
     IF a_points <> b_points THEN
       RETURN jsonb_build_object('status', 'decided', 'decided_by', part,
         'winner', CASE WHEN a_points > b_points THEN (p_a->>'team')::INTEGER ELSE (p_b->>'team')::INTEGER END);
@@ -223,9 +232,36 @@ BEGIN
          'game_id', x.game_id, 'points', x.points, 'state', x.state) ORDER BY x.slot) FROM s x WHERE x.fantasy_team_id = t.fantasy_team_id) AS slots
     FROM fantasy_teams t JOIN part_state ps ON ps.fantasy_team_id = t.fantasy_team_id
     GROUP BY t.fantasy_team_id
-  ), ow AS (
-    SELECT team.*, CASE WHEN bool_and(starters_state = 'final') OVER () THEN starter_points = MAX(starter_points) OVER () END AS overall_win
+  ), c0 AS (
+    -- Overall Win: the top starting five among all teams. Teams tied for it go to T1, then T2, like a normal game; teams
+    -- still tied after T2 share it. NULL means undecided (a needed part is not final or is in review).
+    SELECT team.*,
+      bool_and(starters_state = 'final') OVER () AS all_final,
+      starter_points = MAX(starter_points) OVER () AS in0
     FROM team
+  ), c1 AS (
+    SELECT c0.*, COUNT(*) FILTER (WHERE in0) OVER () AS n0,
+      COALESCE(bool_and(t1_state = 'final') FILTER (WHERE in0) OVER (), FALSE) AS t1_ready,
+      MAX(COALESCE(t1_points, 0)) FILTER (WHERE in0) OVER () AS top_t1
+    FROM c0
+  ), c2 AS (
+    SELECT c1.*, (in0 AND t1_ready AND COALESCE(t1_points, 0) = top_t1) AS in1 FROM c1
+  ), c3 AS (
+    SELECT c2.*, COUNT(*) FILTER (WHERE in1) OVER () AS n1,
+      COALESCE(bool_and(t2_state = 'final') FILTER (WHERE in1) OVER (), FALSE) AS t2_ready,
+      MAX(COALESCE(t2_points, 0)) FILTER (WHERE in1) OVER () AS top_t2
+    FROM c2
+  ), ow AS (
+    SELECT c3.*, CASE
+      WHEN p_season_type <> 'regular' THEN NULL   -- OW exists only in the regular season
+      WHEN NOT all_final THEN NULL
+      WHEN n0 = 1 THEN in0
+      WHEN NOT t1_ready THEN CASE WHEN in0 THEN NULL ELSE FALSE END
+      WHEN n1 = 1 THEN in1
+      WHEN NOT t2_ready THEN CASE WHEN in1 THEN NULL ELSE FALSE END
+      ELSE in1 AND COALESCE(t2_points, 0) = top_t2
+    END AS overall_win
+    FROM c3
   )
   INSERT INTO fantasy_team_window_scores (season, season_type, week, fantasy_team_id, starter_points, t1_points, t2_points,
     starters_state, t1_state, t2_state, overall_win, slots, captured_at)

@@ -1,5 +1,6 @@
 import { commissionerAccess, pinConfigured } from "../../lib/commissionerAuth";
 import { defaultWeek, listWeeks, loadWindow } from "../../lib/commissionerData";
+import { loadBracket } from "../../lib/bracketData";
 import { hasSupabase } from "../../lib/supabase";
 import { enterPin } from "./actions";
 import CommissionerClient from "./CommissionerClient";
@@ -46,5 +47,10 @@ export default async function CommissionerPage({ searchParams }) {
     ...data, games: undefined,
     teams: data.teams.map((t) => ({ ...t, roster: t.roster.map((p) => ({ ...p, letters: [...p.letters] })) }))
   };
-  return <CommissionerClient key={`${data.window.season_type}-${data.window.week}`} data={clientData} weeks={weeks} viewer={access.kind} />;
+  // Christmas suggestions are advice only; a failed read never blocks the page.
+  let bracket = null;
+  if (data.window.season_type === "christmas") {
+    try { bracket = await loadBracket(); } catch { bracket = { error: true }; }
+  }
+  return <CommissionerClient key={`${data.window.season_type}-${data.window.week}`} data={clientData} weeks={weeks} viewer={access.kind} bracket={bracket} />;
 }

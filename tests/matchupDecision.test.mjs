@@ -70,3 +70,12 @@ test("reopening clears only the override and recalculates from the same lineups"
     computed: { status: "decided", winnerTeamId: 1, decidedBy: "starters" }
   });
 });
+
+test('early decision: a side with no starter left cannot gain points, so an opponent already ahead has won', async () => {
+  const { decideMatchup } = await import('../lib/matchupDecision.mjs');
+  const side = (teamId, points, complete) => ({ teamId, starters: { points, complete }, t1: { points: 0, complete: false }, t2: { points: 0, complete: false } });
+  assert.deepEqual(decideMatchup({ home: side(1, 70, false), away: side(2, 50, true) }), { status: 'decided', winnerTeamId: 1, decidedBy: 'starters' });
+  assert.equal(decideMatchup({ home: side(1, 50, false), away: side(2, 70, true) }).status, 'pending');
+  assert.equal(decideMatchup({ home: side(1, 70, false), away: side(2, 70, true) }).status, 'pending');
+  assert.equal(decideMatchup({ home: side(1, 70, false), away: side(2, 50, false) }).status, 'pending');
+});
