@@ -61,3 +61,7 @@ Deploy (also at the end of the SQL file): run `db/matchup-results.sql`; deploy t
 
 ## Matchup page lineup lock
 Rule is in `AGENTS.md` (Lineups). `lib/lineupLock.mjs` computes 1:00 PM Eastern on the scoring window's start date (`fantasy_weeks.start_date`; a save for an unknown window is refused); the `saveLineup` Server Action in `app/matchup/page.jsx` refuses every save after it (team lineups and proposals, Andrew and Sam included). The page shows the lock time and, once locked, the editor read-only. `/commissioner` uses its own lock, and that lock also refuses `/matchup`'s official team-lineup save and "Copy proposal to Team Lineup": both call `matchup_save_team_lineup` (`db/matchup-team-lineup-save.sql`), which takes the window lock, refuses a locked window and stamps the `created_at` version `/commissioner` checks. Proposals follow only the 1:00 PM rule. The Admin CSV import and `python/import_lineups.py` still write `fantasy_lineups` directly (sanctioned corrections). Tests: `tests/lineupLock.test.mjs`, `tests/matchup-actions.test.mjs`, `tests/matchup-team-lineup-save.test.mjs` (database suite).
+
+## Trade tracker
+
+`/trade-tracker` (members only) ranks all drafted players, or one position, by the average of three ranks: last-3 average, season PPG and PPG without the best and worst game. 0-minute games count as zeros unless switched off. Replaces the rankings in the AS trade tracker workbook; plan, formulas and remaining slices in `tasks/trade-tracker.md`.
