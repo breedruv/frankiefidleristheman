@@ -35,3 +35,34 @@ test("Christmas and playoffs never show OW, live or frozen", () => {
   assert.equal(windowBadges({ window: christmas, cards, lineups: all, today: "2026-12-08", teamCount: 8, recorded }).ow.size, 0);
   assert.deepEqual([...windowBadges({ window: regular, cards, lineups: all, today: "2026-12-08", teamCount: 8 }).ow], [1]);
 });
+
+test("a final game with live-feed points but no box score does not give a W (has_box false)", () => {
+  const noBox = new Map([[1, rowsFor(80, { has_box: false })], [2, rowsFor(70, { has_box: false })]]);
+  const out = windowBadges({ window: regular, cards: [[1, 2]], lineups: noBox, today: "2026-12-05", teamCount: 8 });
+  assert.equal(out.winners.size, 0);
+  const withBox = new Map([[1, rowsFor(80, { has_box: true })], [2, rowsFor(70, { has_box: true })]]);
+  assert.deepEqual([...windowBadges({ window: regular, cards: [[1, 2]], lineups: withBox, today: "2026-12-05", teamCount: 8 }).winners], [1]);
+});
+
+test("a member override on a live window counts over the computed W", () => {
+  const recorded = { frozen: false, results: [{ team_a: 1, team_b: 2, status: "decided", winner: 1, override_winner: 2 }], scores: [] };
+  const out = windowBadges({ window: regular, cards: [[1, 2]], lineups, today: "2026-12-05", teamCount: 8, recorded });
+  assert.deepEqual([...out.winners], [2]);
+});
+
+test("a frozen window whose record could not be read shows no badges instead of recalculating", () => {
+  const recorded = { frozen: true, failed: true, results: [], scores: [] };
+  const out = windowBadges({ window: regular, cards: [[1, 2]], lineups, today: "2026-12-08", teamCount: 8, recorded });
+  assert.equal(out.winners.size, 0);
+  assert.equal(out.ow.size, 0);
+});
+
+test("a recorded win does not carry to a different pairing of the same team", () => {
+  const recorded = { frozen: true, results: [
+    { team_a: 1, team_b: 2, status: "decided", winner: 1, override_winner: null },
+    { team_a: 1, team_b: 3, status: "review", winner: null, override_winner: null }
+  ], scores: [] };
+  const out = windowBadges({ window: regular, cards: [[1, 3]], lineups, today: "2026-12-08", teamCount: 8, recorded });
+  assert.equal(out.winners.size, 0, "1v3 needs review; the old 1v2 win is not 1v3's");
+  assert.deepEqual([...windowBadges({ window: regular, cards: [[1, 3]], lineups, today: "2026-12-08", teamCount: 8, recorded: { frozen: true, results: [], scores: [] } }).winners], []);
+});

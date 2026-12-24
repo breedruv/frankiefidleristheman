@@ -172,3 +172,10 @@ The commissioner PIN permission question remains unresolved; access checks are p
 `npm test`: **300 passed, 1 failed, 4 skipped**. The failure was browser startup denied temporary-directory creation. Database suites and build were not run.
 
 Automatic approval review rejected the outside-sandbox test retry with **“approval request failed.”**
+
+## Fixes after the re-review (Claude, 2026-12-24)
+
+- **Badges vs recorder:** the Scoreboard now reads `player_games` for each final lineup game and sets `has_box`; a Final game with only live-feed points waits (review once the window ends). The box score is matched by player and tip day, one day either side. Still conservative: a specified (saved game 2+) postponed game waits for the window to end here, while the recorder counts it final at once, because lineup rows do not carry the saved game. The W appears later than the recorder, never contradicts it.
+- **Overrides on live windows, read failures:** a member override now applies to live windows. A frozen window whose record cannot be read shows no badges rather than a recalculation.
+- **Wrong opponent:** recorded results are matched to each displayed pairing, so an old 1v2 win never shows on 1v3.
+- Tests: 4 new in `tests/scoreboardBadges.test.mjs`. `npm test` 326 pass, `npm run test:db` 373 pass, build compiled.

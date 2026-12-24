@@ -12,7 +12,7 @@ import AutoSubmitSelect from "../components/AutoSubmitSelect";
 import LiveRefresh from "../components/LiveRefresh";
 import TodayHighlight from "../components/TodayHighlight";
 import { sampleScoreboard } from "../../lib/sampleScoreboard.mjs";
-import { formatSlot, liveGameCount, starterSummary } from "../../lib/scoreboardFocus.mjs";
+import { formatSlot, gameState, liveGameCount, starterSummary } from "../../lib/scoreboardFocus.mjs";
 import { windowBadges } from "../../lib/scoreboardBadges.mjs";
 import {
   groupScoringPeriods, periodName, resolvePeriod, unpairedTeams, windowTitle
@@ -107,18 +107,45 @@ export default async function ScoreboardPage({ searchParams }) {
 
   // W and OW badges: a frozen window shows what was recorded; otherwise they come from the lineups with the recorder's rules.
   // A read failure (table not set up, no service key) falls back to the live calculation.
+  // `has_box`: the final box score exists in player_games (the recorder's proof that a game finished); live-feed points
+  // alone do not count. Matched by player and tip day (a day either side covers a UTC-dated box score). If the read
+  // fails, final games count as not yet confirmed.
+  const finalRows = sections.flatMap((section) => [...section.lineups.values()].flat())
+    .filter((row) => row.player_id && row.game_date && gameState(row.status) === "final");
+  if (finalRows.length && !isSample && supabase) {
+    const boxDays = new Set();
+    try {
+      const ids = [...new Set(finalRows.map((row) => row.player_id))];
+      const dates = finalRows.map((row) => row.game_date).sort();
+      const from = new Date(`${dates[0]}T12:00:00Z`); from.setUTCDate(from.getUTCDate() - 1);
+      const to = new Date(`${dates[dates.length - 1]}T12:00:00Z`); to.setUTCDate(to.getUTCDate() + 1);
+      const { data, error } = await supabase.from("player_games").select("player_id,game_date")
+        .in("player_id", ids).gte("game_date", from.toISOString().slice(0, 10)).lte("game_date", to.toISOString().slice(0, 10));
+      if (!error) for (const box of data || []) boxDays.add(`${box.player_id}:${String(box.game_date).slice(0, 10)}`);
+      else console.warn(`Box scores unavailable: ${error.message}`);
+    } catch (error) {
+      console.warn(`Box scores unavailable: ${error.message}`);
+    }
+    const shift = (day, n) => { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    for (const row of finalRows) {
+      row.has_box = [-1, 0, 1].some((n) => boxDays.has(`${row.player_id}:${shift(row.game_date, n)}`));
+    }
+  }
+
   const recordedFor = async (window) => {
     if (isSample || !supabase) return null;
     try {
       const key = { season, season_type: window.season_type, week: Number(window.week) };
       const state = await supabase.from("fantasy_result_windows").select("state").match(key).maybeSingle();
-      if (state.error || state.data?.state !== "frozen") return null;
+      if (state.error) return null;
+      const frozen = state.data?.state === "frozen";
       const [results, scores] = await Promise.all([
         supabase.from("fantasy_matchup_results").select("team_a,team_b,status,winner,override_winner").match(key),
-        supabase.from("fantasy_team_window_scores").select("fantasy_team_id,overall_win").match(key)
+        frozen ? supabase.from("fantasy_team_window_scores").select("fantasy_team_id,overall_win").match(key) : { data: [] }
       ]);
-      if (results.error || scores.error) return null;
-      return { frozen: true, results: results.data || [], scores: scores.data || [] };
+      // A live window still honors a member's override; a frozen one whose record cannot be read shows no badges.
+      if (results.error || scores.error) return frozen ? { frozen: true, failed: true, results: [], scores: [] } : null;
+      return { frozen, results: results.data || [], scores: scores.data || [] };
     } catch {
       return null;
     }
