@@ -69,7 +69,7 @@ export default async function ResultsSection({ message }) {
               {w.results.map((r) => {
                 const a = w.scores.get(r.team_a) || {};
                 const b = w.scores.get(r.team_b) || {};
-                const ow = (s) => (s.overall_win ? " (OW)" : "");
+                const ow = (s) => (w.season_type === "regular" && s.overall_win ? " (OW)" : "");
                 return (
                   <tr key={`${r.team_a}-${r.team_b}`}>
                     <td>{name(r.team_a)} vs {name(r.team_b)}</td>

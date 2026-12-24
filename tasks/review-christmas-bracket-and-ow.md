@@ -138,3 +138,14 @@ Does commissioner PIN access explicitly include viewing bracket results and over
 - No repository files changed. I did not inspect `.next`, `node_modules`, or `out`.
 
 **Verdict: ready after fixes.** Findings **1–3 block merge**.
+
+## Fixes (Claude, 2026-12-24; `ow-tiebreak` after merging `main`)
+`main` had reworked the Scoreboard page (scoring periods, projections, win chance), so `ow-tiebreak` merged `main` and the badges were rebuilt on the new page.
+1. **Fill in** now adds only suggestions that fit: `addSuggestedPairs` in `lib/matchupRules.mjs` keeps every pairing already in the form and fills free slots with unpaired teams. Button text says existing pairings stay. Test in `tests/bracket.test.mjs`.
+2. **Provisional bracket scores** now use the recorder's own slot states (`fantasy_slot_states`, via `partsByTeam` in `lib/bracket.mjs`) and `decideFromParts`: a missing box score or lineup is review, an unfinished slot waits, and no data is read as a completed zero.
+3. **Badges match the recorder.** `starterSummary` adds `ready`, `complete` and `ended`: a slot is done only when its game is final with a box score, or (after the window ends) it has no game or the game is off. Final without a box score waits while the window is open and is review once it has ended. `clinchedSide` and `overallWinners` use these.
+4. **Frozen windows use what was recorded** (`lib/scoreboardBadges.mjs` `windowBadges`): W from the recorded or overridden result, OW from the recorded score rows; a later stat correction cannot change them. Other windows use the live calculation. A failed read falls back to live.
+5. **OW only in the regular season in the database too:** `fantasy_results_capture` writes NULL OW for Christmas and playoffs (SQL change, not yet applied in Supabase), and Admin → Weeks shows `(OW)` only for regular windows.
+6. **Zero-score exception removed:** an all-zero week still has an OW, decided by T1, then T2, like any tie.
+Open for Andrew: whether a commissioner PIN holder may see the bracket results on `/commissioner` (left as is).
+Verification after the fixes: `npm test` 322 pass; `npm run test:db` 367 pass with 2 browser tests that failed once while the whole suite ran and passed on rerun (timing under load); build compiled.

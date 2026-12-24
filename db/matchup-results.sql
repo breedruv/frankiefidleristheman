@@ -253,6 +253,7 @@ BEGIN
     FROM c2
   ), ow AS (
     SELECT c3.*, CASE
+      WHEN p_season_type <> 'regular' THEN NULL   -- OW exists only in the regular season
       WHEN NOT all_final THEN NULL
       WHEN n0 = 1 THEN in0
       WHEN NOT t1_ready THEN CASE WHEN in0 THEN NULL ELSE FALSE END

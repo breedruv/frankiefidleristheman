@@ -19,7 +19,7 @@ Just finished: commissioner lock on `/matchup` (merged), Monday-readiness assign
 1. **Submit from `/matchup` and the Christmas/Regular overlap** (`tasks/matchup-submit-and-overlap.md`): after the commissioner-lock plan, which it builds on. Plan written; Andrew approves first.
 2. Collector PC: confirm the date check after the 4 AM and 5 AM runs on the new code; make `collector\setup.ps1` work from a git clone, or document the manual steps (`docs/collector.md`).
 3. Claude agents: try `frontend`, `backend`, `qa-reviewer` in a fresh session; add `draft` and `roster` later.
-4. **Projections on /matchup** (`tasks/projections-matchup.md`): table, CSV import, AS-only display.
+4. **Projections on /matchup** (`tasks/projections-matchup.md`): combined version pushed 2026-12-21 with the overnight model run; still needs the Codex review and the scheduled task registered on the 24/7 PC.
 5. Notification center slices B (more categories) and C (always-on alerts to both members).
 6. Agents `draft` and `roster`, once the first three prove useful.
 7. Matchup results slices B and C (`tasks/matchup-results.md`).
@@ -31,5 +31,5 @@ Just finished: commissioner lock on `/matchup` (merged), Monday-readiness assign
 - Scheduled (unattended) agents, such as a collector health check.
 - Off-season: team numbers (`tasks/team-ids.md`), draft rebuild, wider sign-in and notifications beyond Andrew and Sam.
 
-## Bottom of the list: connect the ML model
-Blocked until there is a direct connection to the 24/7 PC. Open questions: what the model is built with, its inputs, whether it already outputs a prediction per player per game, and how the trained model and a `predict` script reach the 24/7 PC (plan: the separate `College-Basketball` repo, collector does `git pull` then predicts after the 5am ET schedule refresh and after an injury change for a rostered player). Until then, projections come from the CSV import in `tasks/projections-matchup.md`.
+## ML model connection
+Settled 2026-12-19: the v4 model (LightGBM, Python 3.14) is exported from Andrew's main PC to `ML Points model\live_bundle` on the 24/7 PC and runs nightly at 3 AM ET, uploading per-player-per-game projections (`docs/ml-handoff.md`). Later: rerun after an injury change for a rostered player.

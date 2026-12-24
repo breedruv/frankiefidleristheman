@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { getRosterSheet, leaveCommissioner, lockWindow, saveMatchups, saveTeamLineup } from "./actions";
-import { toSlots, validatePairings } from "../../lib/matchupRules.mjs";
+import { addSuggestedPairs, toSlots, validatePairings } from "../../lib/matchupRules.mjs";
 import { SLOTS } from "../../lib/lineupRules.mjs";
 import { buildGrid, toHtml, toTsv } from "../../lib/lineupGrid.mjs";
 import { buildXlsx, ROSTER_LAYOUT } from "../../lib/lineupXlsx.mjs";
@@ -198,7 +198,7 @@ function MatchupPanel({ teams, window, matchups, locked, onSaved, suggested = []
     if (result.locked) { onSaved(result.error); return; }
     setMessage({ ok: false, text: result.error });
   });
-  const useSuggested = () => { setMessage(null); setSlots(toSlots(suggested)); };
+  const useSuggested = () => { setMessage(null); setSlots((current) => addSuggestedPairs(current, suggested)); };
   const pick = (index, side) => (
     <select aria-label={`Matchup ${index + 1} ${side === "a" ? "first" : "second"} team`} value={slots[index][side] ?? ""} disabled={locked || pending}
       onChange={(e) => set(index, side, e.target.value)}>
@@ -219,7 +219,7 @@ function MatchupPanel({ teams, window, matchups, locked, onSaved, suggested = []
       </ol>
       {unpaired.length ? <p className={styles.note}>Not playing: {unpaired.join(", ")}</p> : null}
       {errors.length && !locked ? <p className={styles.error}>{errors.join(" ")}</p> : null}
-      {!locked && suggested.length ? <button type="button" className={styles.clear} onClick={useSuggested} disabled={pending}>Fill in the bracket pairings (not saved until you save)</button> : null}
+      {!locked && suggested.length ? <button type="button" className={styles.clear} onClick={useSuggested} disabled={pending}>Add the bracket pairings that fit (not saved until you save; existing pairings stay)</button> : null}
       {locked ? null : <button type="button" className={styles.save} onClick={save} disabled={pending || errors.length > 0}>{pending ? "Saving..." : "Save matchups"}</button>}
       {message ? <p className={message.ok ? styles.ok : styles.error} role="status">{message.text}</p> : null}
     </section>

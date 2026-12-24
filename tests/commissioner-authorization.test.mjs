@@ -126,6 +126,7 @@ for (const [file, names] of memberActions) {
         '../components/RosterGroup': {},
         '../components/LineupSelector': {},
         '../components/CopyProposalButton': {},
+        '../components/AutoSubmitSelect': {},
         '../../../lib/notifyMember': { notifyTest: async () => { touched++; throw new Error('Protected storage was reached'); } },
         './ResultsSection': {},
         '../../../lib/fantasyCsv': { FANTASY_CSV_TABLES: [] },

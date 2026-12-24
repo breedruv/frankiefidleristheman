@@ -25,7 +25,7 @@ function setup({ startDate = '2999-01-01', rpcResult = { ok: true } } = {}) {
   const stubs = {
     'next/cache': { revalidatePath: () => {} },
     'next/navigation': { redirect },
-    '../components/RosterGroup': {}, '../components/LineupSelector': {}, '../components/CopyProposalButton': {},
+    '../components/RosterGroup': {}, '../components/LineupSelector': {}, '../components/CopyProposalButton': {}, '../components/AutoSubmitSelect': {},
     '../../lib/auth': { currentMember: async () => 'Andrew' },
     '../../lib/queries': {}, '../../lib/draftState': {},
     '../../lib/teamRoster': { currentTeamPicks: async () => [], easternToday: () => '2026-12-19' },

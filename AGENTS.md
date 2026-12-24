@@ -97,7 +97,7 @@ PPG (with a toggle to include or exclude `MIN = 0` games), MPG, FGM, FGA, 3PM, 3
 
 ## Guardrails
 - Keep features focused on in-season tracking and the draft.
-- No heavy projection models; suggest simple formulas only if asked.
+- No heavy projection models inside the app; suggest simple formulas only if asked. ML projections come from the separate model on the 24/7 PC and are only displayed (`docs/ml-handoff.md`).
 - Ask before introducing paid services.
 
 ## Still to build

@@ -85,3 +85,32 @@ test('input order does not matter', () => {
   const b = bracketGames({ savedPairs: SAVED, results: [...RESULTS].reverse().map((r) => ({ ...r, a: r.b, b: r.a })) });
   assert.deepEqual(a, b);
 });
+
+import { addSuggestedPairs } from '../lib/matchupRules.mjs';
+
+test('adding suggestions keeps every existing pairing and only fills free slots with unpaired teams', () => {
+  const slots = [{ a: 1, b: 3 }, { a: 2, b: 4 }, { a: null, b: null }, { a: null, b: null }];
+  const out = addSuggestedPairs(slots, [[1, 2], [3, 4], [5, 6], [7, 8]]);
+  assert.deepEqual(out, [{ a: 1, b: 3 }, { a: 2, b: 4 }, { a: 5, b: 6 }, { a: 7, b: 8 }]);
+  assert.deepEqual(slots[2], { a: null, b: null }, 'the input is not changed');
+  assert.deepEqual(addSuggestedPairs(out, [[5, 6]]), out, 'a pairing already there is not added twice');
+  assert.deepEqual(addSuggestedPairs([{ a: 1, b: 2 }, { a: null, b: null }], [[1, 2], [3, 4]]), [{ a: 1, b: 2 }, { a: 3, b: 4 }]);
+});
+
+import { partsByTeam } from '../lib/bracket.mjs';
+import { decideFromParts } from '../lib/matchupResults.mjs';
+
+test('provisional parts follow the recorder: a missing box score is review, never a completed zero', () => {
+  const rows = (team, states) => states.map((state, i) => ({ fantasy_team_id: team, part: i < 5 ? 'starters' : i === 5 ? 't1' : 't2', points: state === 'final' ? 16 : 0, state }));
+  const parts = partsByTeam([
+    ...rows(1, ['final', 'final', 'final', 'final', 'final', 'final', 'final']),
+    ...rows(2, ['final', 'final', 'final', 'final', 'missing', 'final', 'final']),
+    ...rows(3, ['final', 'final', 'final', 'final', 'waiting', 'final', 'final']),
+    ...rows(4, ['final', 'final', 'final', 'final', 'no_game', 'final', 'final'])
+  ]);
+  assert.equal(parts.get(2).starters.state, 'review');
+  assert.equal(parts.get(3).starters.state, 'waiting');
+  assert.equal(parts.get(4).starters.state, 'final', 'no game after the window ended is a completed zero');
+  assert.deepEqual(decideFromParts({ team: 1, ...parts.get(1) }, { team: 2, ...parts.get(2) }), { status: 'review', review_reason: 'Missing or stale starters data' });
+  assert.deepEqual(decideFromParts({ team: 1, ...parts.get(1) }, { team: 4, ...parts.get(4) }).winner, 1);
+});

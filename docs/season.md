@@ -15,18 +15,19 @@ Dashboard, matchup and lineup decisions. Scoring, lock time and calendar rules a
 - Historical weekly views must show the team, proposals, and data as they stood in that scoring window.
 
 ## Scoreboard
-- Without a chosen phase or week, the scoreboard opens the current (or next) scoring window.
+- The scoreboard groups windows into scoring periods: windows with the same start and end date (Christmas Rounds 4-7 with Regular Weeks 1-4) are one picker entry and one page (`lib/scoringPeriods.mjs`, `tasks/group-christmas-regular.md`). Without a chosen period it opens today's (or the next) period. Each competition is its own section with its own matchups and lineups, Regular first. In an overlap period the Christmas section starts collapsed to one line ("Show scores"); a Christmas-only period shows its games open. Under a Christmas section, "Not in a game this round" lists the teams with no pairing. Older links (`round=phase:week`, `season_type` and `week`) open the period that holds that window; a Christmas link opens the Christmas section.
 - Design for phones first (confirmed 2026-11-30).
 - Design it for the whole league, not around A/S.
 - Show the college team each player is playing.
 - Show colleges by their ESPN abbreviation (confirmed 2026-11-30).
 - Starter average divides by starters who have played in the scoring window, not always five.
 - Phones: matchups start closed and open on tap.
+- Win chance (Andrew and Sam signed in only; not PIN holders, never shown to others; requested 2026-12-24): each matchup card shows both starting fives' projected totals and each side's chance to win. Finished games count as actual points, live games keep at least the points scored, upcoming games use the model projection with a spread from its 10th/90th percentiles (`lib/winChance.mjs`). Starting five only, as the scoring rule says; T1/T2 tiebreaks are not modeled. Advisory; never affects scoring.
 - Computers (1000px and wider): two matchups across with every player showing (confirmed 2026-11-30).
 - A "Highlight today's games" slide switch (right of the round picker) turns the game text yellow for players whose counting game is today (ET game day, which runs to 4 AM) and has not started. Live and finished games keep their usual colors. It is remembered on the device (confirmed 2026-12-08).
 
 ## Matchup selection
-- Current Matchup selection: choose the active scoring window in Eastern time; otherwise select the next upcoming one, or allow advancing to the next matchup once the current game is complete. During overlap, prioritize the Christmas Tournament while A/S remains alive (fewer than two tournament losses); otherwise prioritize Regular Season. Provide a Christmas/Regular toggle during overlap.
+- Current Matchup selection: one picker lists the scoring periods in date order, the same list as the Scoreboard (windows with the same dates are one entry, e.g. "Week 1 + Crose Round 4"; `lib/scoringPeriods.mjs`). It opens today's (or the next) period. A period opens on its Regular window; in an overlap period, tabs under the picker ("Week 1 · vs SL", "Crose Round 4 · vs SL") switch to the Christmas window, and each save, lock and link still names one window (`season_type` and `week`). Regular first, Christmas second (Andrew, 2026-12-21; `tasks/group-christmas-regular.md`).
 - Christmas Tournament matchups advance automatically from finalized scoring results, with Andrew/Sam admin controls to manually override a bracket result or next pairing when needed.
 
 ## Matchup lineup workspace (confirmed 2026-11-26)
@@ -40,6 +41,7 @@ Dashboard, matchup and lineup decisions. Scoring, lock time and calendar rules a
 - The game-history panel looks up each player’s most recent game against an NCAA opponent on the selected scoring-window schedule.
 - Matchup roster layout: position group tables place headshot/name, team, stats, a narrow visual spacer, then one game column per scheduled game in that scoring window. Do not render a separate Upcoming Games panel. Keep ESPN links on each game entry; player names are plain labels in this view.
 - Each scoring-window game cell has a Select action that adds the player and that specific game to the active proposal/team lineup, using the next open eligible slot; if already selected, it updates the selected game. Show KenPom defensive rank and defensive efficiency for the NCAA opponent in each game cell when available.
+- Projections (confirmed 2026-12-19, `tasks/projections-matchup.md`): each game cell and the lineup game dropdown show the newest ML projection, "Proj 14.4 pts" (expected points only, no range: Andrew 2026-12-21; the range is still stored; hover in the cell shows the chance he plays), with one "updated" time above the roster. Nothing is shown when there is no projection. Advisory only: projections never affect lineups, scoring, standings or results. Reads `player_projections_latest` (`db/player-projections.sql`); helpers in `lib/projections.mjs`.
 
 
 ## Commissioner lineup page (`/commissioner`)
